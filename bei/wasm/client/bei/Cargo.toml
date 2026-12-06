@@ -17,10 +17,6 @@ pumpkin-mod-client = { git = "https://github.com/zinedinp/pumpkin-mod", branch =
 serde = { version = "1", features = ["derive"] }
 serde_json = "1.0.154"
 
-# Until pumpkin-mod's main branch has the client guest crate.
-[patch."https://github.com/zinedinp/pumpkin-mod"]
-pumpkin-mod-client = { path = "../../../../../pumpkin-mod/guest/client" }
-
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
