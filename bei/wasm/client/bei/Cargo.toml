@@ -9,7 +9,7 @@ description = "BEI's client module: the item list, its search, bookmarks and the
 [lib]
 crate-type = ["cdylib"]
 
-# Its own workspace, apart from the packer's.
+# Its own workspace: it builds for wasm32-wasip3.
 [workspace]
 
 [dependencies]

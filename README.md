@@ -23,18 +23,18 @@ bei/
   data/bei/recipe_category/*.json      how each recipe type is drawn: slots, textures, arrows, text, graphs
   data/bei/recipe_catalyst/*.json      the blocks and items that do each recipe type
   wasm/client/bei/                     the client module (Rust, built to bei.wasm)
-src/main.rs                            the packer
 ```
 
 The client module holds BEI's logic: the list, the search, bookmarks, edit mode, the recipe index, the recipe screen, transfer and cheat mode. It runs in Melon as a WASM component against Melon's client mod API (`pumpkin-mod/wit/client`) and draws through its panels. Melon only offers the data: items with their search texts, recipes, ore placements, loot tables and trades.
 
 ## Building
 
-You need Rust 1.100.1 with the WASM target:
+You need Rust 1.100.1 with the WASM target and the [`pumpkin-mod` tool](https://github.com/zinedinp/pumpkin-mod/blob/main/docs/tool.md):
 
 ```sh
 rustup target add wasm32-wasip3
-cargo run
+cargo install --git https://github.com/zinedinp/pumpkin-mod --no-default-features pumpkin-mod
+pumpkin-mod pack
 ```
 
 This builds the module and writes `dist/bei.zip`. Drop it into the `mods/` folder of Melon. The module's tests run on the host:
