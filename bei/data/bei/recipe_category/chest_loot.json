@@ -1,0 +1,24 @@
+{
+  "title": "bei.category.chest_loot",
+  "icon": "chest",
+  "recipe_types": [
+    "melon:chest_loot"
+  ],
+  "width": 166,
+  "height": 72,
+  "order": 130,
+  "slots": [
+    {
+      "role": "input",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "role": "output",
+      "x": 22,
+      "y": 1,
+      "columns": 8,
+      "rows": 4
+    }
+  ]
+}

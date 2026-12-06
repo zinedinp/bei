@@ -1,0 +1,50 @@
+{
+  "title": "bei.category.trading",
+  "icon": "emerald",
+  "recipe_types": [
+    "melon:trading"
+  ],
+  "width": 166,
+  "height": 30,
+  "order": 140,
+  "slots": [
+    {
+      "role": "input",
+      "x": 1,
+      "y": 1,
+      "columns": 2
+    },
+    {
+      "role": "output",
+      "x": 73,
+      "y": 1
+    }
+  ],
+  "widgets": [
+    {
+      "type": "texture",
+      "texture": "minecraft:gui/container/furnace.png",
+      "u": 79,
+      "v": 34,
+      "width": 24,
+      "height": 17,
+      "x": 43,
+      "y": 0
+    },
+    {
+      "type": "text",
+      "text": "bei.category.trading.level",
+      "value": "level",
+      "x": 165,
+      "y": 5,
+      "align": "right"
+    },
+    {
+      "type": "entity",
+      "x": 0,
+      "y": 20,
+      "width": 166,
+      "height": 10
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "title": "bei.category.smithing",
+  "icon": "smithing_table",
+  "recipe_types": [
+    "minecraft:smithing"
+  ],
+  "width": 112,
+  "height": 18,
+  "order": 30,
+  "slots": [
+    {
+      "role": "input",
+      "x": 1,
+      "y": 1,
+      "columns": 3
+    },
+    {
+      "role": "output",
+      "x": 95,
+      "y": 1
+    }
+  ],
+  "widgets": [
+    {
+      "type": "texture",
+      "texture": "minecraft:gui/container/furnace.png",
+      "u": 79,
+      "v": 34,
+      "width": 24,
+      "height": 17,
+      "x": 60,
+      "y": 0
+    }
+  ]
+}

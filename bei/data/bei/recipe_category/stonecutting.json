@@ -1,0 +1,35 @@
+{
+  "title": "bei.category.stonecutting",
+  "icon": "stonecutter",
+  "recipe_types": [
+    "minecraft:stonecutting"
+  ],
+  "width": 82,
+  "height": 26,
+  "order": 20,
+  "slots": [
+    {
+      "role": "input",
+      "x": 5,
+      "y": 5
+    },
+    {
+      "role": "output",
+      "x": 61,
+      "y": 5,
+      "big": true
+    }
+  ],
+  "widgets": [
+    {
+      "type": "texture",
+      "texture": "minecraft:gui/container/furnace.png",
+      "u": 79,
+      "v": 34,
+      "width": 24,
+      "height": 17,
+      "x": 26,
+      "y": 4
+    }
+  ]
+}

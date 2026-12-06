@@ -1,0 +1,26 @@
+{
+  "columns": 9,
+  "bookmarks": true,
+  "cheat": "off",
+  "resources": true,
+  "options": {
+    "enabled": "enabled",
+    "columns": "columns",
+    "bookmarks": "bookmarks",
+    "cheat": "cheat",
+    "resources": "resources",
+    "search.mod_name": "search_mod",
+    "search.tag": "search_tag",
+    "search.tooltip": "search_tooltip",
+    "search.tab": "search_tab",
+    "search.id": "search_id",
+    "keys.toggle": "key_toggle",
+    "keys.focus_search": "key_focus_search",
+    "keys.recipes": "key_recipes",
+    "keys.uses": "key_uses",
+    "keys.bookmark": "key_bookmark",
+    "keys.back": "key_back",
+    "keys.next_page": "key_next_page",
+    "keys.previous_page": "key_previous_page"
+  }
+}

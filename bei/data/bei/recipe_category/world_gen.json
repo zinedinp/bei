@@ -1,0 +1,26 @@
+{
+  "title": "bei.category.world_gen",
+  "icon": "diamond_ore",
+  "recipe_types": [
+    "melon:world_gen"
+  ],
+  "width": 166,
+  "height": 64,
+  "order": 100,
+  "slots": [
+    {
+      "role": "output",
+      "x": 1,
+      "y": 1
+    }
+  ],
+  "widgets": [
+    {
+      "type": "graph",
+      "x": 26,
+      "y": 2,
+      "width": 138,
+      "height": 48
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+[mod]
+id = "bei"
+version = "0.1.0"
+name = "Barely Enough Items"
+description = "An item list beside every menu, with search, bookmarks and the recipes and uses of every item, including where ores, drops and trades come from."
+authors = ["Zinedin Polic"]
+icon = "icon.png"
+side = "client"
+api = 1
+source = "https://github.com/zinedinp/bei"
+
+[provides]
+assets = true
+datapack = true
+config = true
+
+[origin]
+ai = "assisted"
+kind = "port"
+original = "https://github.com/mezz/JustEnoughItems"

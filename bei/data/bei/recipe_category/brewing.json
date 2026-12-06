@@ -1,0 +1,41 @@
+{
+  "title": "bei.category.brewing",
+  "icon": "brewing_stand",
+  "recipe_types": [
+    "minecraft:brewing"
+  ],
+  "width": 82,
+  "height": 40,
+  "order": 40,
+  "slots": [
+    {
+      "role": "input",
+      "index": 0,
+      "x": 24,
+      "y": 1
+    },
+    {
+      "role": "input",
+      "index": 1,
+      "x": 1,
+      "y": 22
+    },
+    {
+      "role": "output",
+      "x": 61,
+      "y": 22
+    }
+  ],
+  "widgets": [
+    {
+      "type": "texture",
+      "texture": "minecraft:gui/container/furnace.png",
+      "u": 79,
+      "v": 34,
+      "width": 24,
+      "height": 17,
+      "x": 28,
+      "y": 21
+    }
+  ]
+}

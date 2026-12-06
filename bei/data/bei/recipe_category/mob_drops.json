@@ -1,0 +1,33 @@
+{
+  "title": "bei.category.mob_drops",
+  "icon": "rotten_flesh",
+  "recipe_types": [
+    "melon:mob_drops"
+  ],
+  "width": 166,
+  "height": 58,
+  "order": 120,
+  "slots": [
+    {
+      "role": "input",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "role": "output",
+      "x": 1,
+      "y": 22,
+      "columns": 9,
+      "rows": 2
+    }
+  ],
+  "widgets": [
+    {
+      "type": "entity",
+      "x": 20,
+      "y": 1,
+      "width": 146,
+      "height": 18
+    }
+  ]
+}

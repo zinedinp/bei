@@ -1,0 +1,166 @@
+[[category]]
+id = "general"
+name = "config.bei.general"
+
+[[category.option]]
+id = "enabled"
+name = "config.bei.enabled"
+type = "bool"
+default = true
+description = "config.bei.enabled.description"
+control = "on_off"
+side = "client"
+
+[[category.option]]
+id = "columns"
+name = "config.bei.columns"
+type = "int"
+default = 9
+min = 1
+max = 16
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "bookmarks"
+name = "config.bei.bookmarks"
+type = "bool"
+default = true
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "cheat"
+name = "config.bei.cheat"
+type = "choice"
+default = "off"
+description = "config.bei.cheat.description"
+values = ["off", "give"]
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "resources"
+name = "config.bei.resources"
+type = "bool"
+default = true
+description = "config.bei.resources.description"
+side = "client"
+enabled_if = "enabled"
+
+[[category]]
+id = "search"
+name = "config.bei.search"
+
+[[category.option]]
+id = "search_mod"
+name = "config.bei.search_mod"
+type = "choice"
+default = "require_prefix"
+values = ["enabled", "require_prefix", "disabled"]
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "search_tag"
+name = "config.bei.search_tag"
+type = "choice"
+default = "require_prefix"
+values = ["enabled", "require_prefix", "disabled"]
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "search_tooltip"
+name = "config.bei.search_tooltip"
+type = "choice"
+default = "enabled"
+values = ["enabled", "require_prefix", "disabled"]
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "search_tab"
+name = "config.bei.search_tab"
+type = "choice"
+default = "disabled"
+values = ["enabled", "require_prefix", "disabled"]
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "search_id"
+name = "config.bei.search_id"
+type = "choice"
+default = "disabled"
+values = ["enabled", "require_prefix", "disabled"]
+side = "client"
+enabled_if = "enabled"
+
+[[category]]
+id = "keys"
+name = "config.bei.keys"
+
+[[category.option]]
+id = "key_toggle"
+name = "config.bei.key_toggle"
+type = "key"
+default = "key.keyboard.o"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_focus_search"
+name = "config.bei.key_focus_search"
+type = "key"
+default = "key.keyboard.f"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_recipes"
+name = "config.bei.key_recipes"
+type = "key"
+default = "key.keyboard.r"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_uses"
+name = "config.bei.key_uses"
+type = "key"
+default = "key.keyboard.u"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_bookmark"
+name = "config.bei.key_bookmark"
+type = "key"
+default = "key.keyboard.a"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_back"
+name = "config.bei.key_back"
+type = "key"
+default = "key.keyboard.backspace"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_next_page"
+name = "config.bei.key_next_page"
+type = "key"
+default = "key.keyboard.page.down"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_previous_page"
+name = "config.bei.key_previous_page"
+type = "key"
+default = "key.keyboard.page.up"
+side = "client"
+enabled_if = "enabled"
