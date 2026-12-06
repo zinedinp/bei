@@ -1,0 +1,8 @@
+{
+  "menu": "minecraft:inventory",
+  "grid": { "width": 2, "height": 2, "first_slot": 1 },
+  "result": 0,
+  "inventory": { "first_slot": 9 },
+  "recipe_types": ["minecraft:crafting"],
+  "book": "crafting"
+}

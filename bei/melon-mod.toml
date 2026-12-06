@@ -8,11 +8,17 @@ icon = "icon.png"
 side = "client"
 api = 1
 source = "https://github.com/zinedinp/bei"
+# Active on any server (the module only reads the client's data and acts as vanilla would);
+# /give for cheat mode; place-recipe and creative slots; bookmarks and hidden items in config/bei/.
+permissions = ["server.remote", "client.command", "client.inventory", "fs.read.data", "fs.write.data"]
 
 [provides]
 assets = true
 datapack = true
 config = true
+
+[provides.wasm]
+client = ["bei"]
 
 [origin]
 ai = "assisted"

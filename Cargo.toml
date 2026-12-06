@@ -10,8 +10,15 @@ description = "Pack the Barely Enough Items zip-mod for Melon and Pumpkin."
 name = "pack"
 path = "src/main.rs"
 
+[workspace]
+exclude = ["bei/wasm/client/bei"]
+
 [dependencies]
 pumpkin-mod = { git = "https://github.com/zinedinp/pumpkin-mod", branch = "main" }
 
 [dev-dependencies]
 serde_json = "1.0.154"
+
+# Until pumpkin-mod's main branch builds client WASM modules (wasm32-wasip3) and knows the client permissions.
+[patch."https://github.com/zinedinp/pumpkin-mod"]
+pumpkin-mod = { path = "../pumpkin-mod" }

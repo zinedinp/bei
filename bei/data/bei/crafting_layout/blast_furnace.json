@@ -1,0 +1,8 @@
+{
+  "menu": "minecraft:blast_furnace",
+  "grid": { "width": 1, "height": 1, "first_slot": 0 },
+  "result": 2,
+  "inventory": { "first_slot": 3 },
+  "recipe_types": ["minecraft:blasting"],
+  "book": "blast_furnace"
+}

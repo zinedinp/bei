@@ -1,0 +1,7 @@
+{
+  "menu": "minecraft:anvil",
+  "inputs": [0, 1],
+  "result": 2,
+  "inventory": { "first_slot": 3 },
+  "recipe_types": ["minecraft:anvil"]
+}

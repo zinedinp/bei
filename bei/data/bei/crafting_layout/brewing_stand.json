@@ -1,0 +1,6 @@
+{
+  "menu": "minecraft:brewing_stand",
+  "inputs": [3, 0, 1, 2],
+  "inventory": { "first_slot": 5 },
+  "recipe_types": ["minecraft:brewing"]
+}

@@ -1,0 +1,7 @@
+{
+  "menu": "minecraft:stonecutter",
+  "inputs": [0],
+  "result": 1,
+  "inventory": { "first_slot": 2 },
+  "recipe_types": ["minecraft:stonecutting"]
+}

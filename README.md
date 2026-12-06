@@ -6,36 +6,43 @@ A zip mod for Melon that puts an item list beside every menu. You can search it,
 
 ## Where it comes from
 
-- [Just Enough Items](https://github.com/mezz/JustEnoughItems) by mezz (MIT). BEI is a port of JEI's ideas and behaviour: the item list, the search syntax, the recipe screen with category tabs and catalysts, recipe transfer, bookmarks, cheat mode and edit mode. It is rebuilt on Melon's data-driven GUI. JEI's copyright notice is kept in [LICENSE](LICENSE).
+- [Just Enough Items](https://github.com/mezz/JustEnoughItems) by mezz (MIT). BEI is a port of JEI's ideas and behaviour: the item list, the search syntax, the recipe screen with category tabs and catalysts, recipe transfer, bookmarks, cheat mode and edit mode. It is rebuilt as a WASM client module on Melon's client mod API. JEI's copyright notice is kept in [LICENSE](LICENSE).
 - [Just Enough Resources](https://github.com/way2muchnoise/JustEnoughResources) by way2muchnoise. Its ideas are rebuilt clean-room: the ore distribution graphs, block, mob and chest drops, and villager trades. JER's license does not allow a port, so none of its code was read for or translated into BEI. Only its public description and its screenshots served as a reference.
-- [JEIOptimizer](https://github.com/bigenergy/JEIOptimizer) by bigenergy. Its idea is rebuilt clean-room in Melon itself: build the item list and its search index ahead of time, in parallel, so the first menu doesn't lag. No code was taken.
+- [JEIOptimizer](https://github.com/bigenergy/JEIOptimizer) by bigenergy. Its idea is rebuilt clean-room in Melon itself: the item catalog and its search texts are built ahead of time, in parallel, so the first menu doesn't lag. No code was taken.
 
 ## What is in it
 
 ```text
 bei/
-  melon-mod.toml                     id, version, what the mod provides
-  config.toml                        options: the config screen in the launcher and in game
+  melon-mod.toml                       id, version, permissions, what the mod provides
+  config.toml                          options: the config screen in the launcher and in game
   icon.png
-  assets/bei/lang/                   English and German texts
-  assets/bei/textures/gui/sprites/   the shapeless marker
-  data/bei/item_list.json            turns the list on; which options steer it
-  data/bei/recipe_category/*.json    how each recipe type is drawn: slots, textures, arrows, text, graphs
-  data/bei/recipe_catalyst/*.json    the blocks and items that do each recipe type
-src/main.rs                          the packer
+  assets/bei/lang/                     English and German texts
+  assets/bei/textures/gui/sprites/     the shapeless marker
+  data/bei/crafting_layout/*.json      vanilla's crafting menus: which slots are the grid
+  data/bei/recipe_category/*.json      how each recipe type is drawn: slots, textures, arrows, text, graphs
+  data/bei/recipe_catalyst/*.json      the blocks and items that do each recipe type
+  wasm/client/bei/                     the client module (Rust, built to bei.wasm)
+src/main.rs                            the packer
 ```
 
-BEI is data only. The list, the search, the recipe index and the drawing live in Melon. BEI turns them on and describes the categories. Recipes, loot tables, trades and ore placements come from the vanilla data Melon already has.
+The client module holds BEI's logic: the list, the search, bookmarks, edit mode, the recipe index, the recipe screen, transfer and cheat mode. It runs in Melon as a WASM component against Melon's client mod API (`pumpkin-mod/wit/client`) and draws through its panels. Melon only offers the data: items with their search texts, recipes, ore placements, loot tables and trades.
 
 ## Building
 
-You need Rust:
+You need Rust 1.100.1 with the WASM target:
 
 ```sh
+rustup target add wasm32-wasip3
 cargo run
 ```
 
-This writes `dist/bei.zip`. Drop it into the `mods/` folder of Melon.
+This builds the module and writes `dist/bei.zip`. Drop it into the `mods/` folder of Melon. The module's tests run on the host:
+
+```sh
+cd bei/wasm/client/bei
+cargo test
+```
 
 ## Using it
 
@@ -44,7 +51,7 @@ This writes `dist/bei.zip`. Drop it into the `mods/` folder of Melon.
 | Ctrl+O | Show or hide the list |
 | Ctrl+F | Search |
 | R / U | Recipes / uses of the item under the mouse (or a click / right click on a list item) |
-| A | Bookmark the item under the mouse |
+| A | Bookmark the item under the mouse; a click on a bookmark shows its recipes, a right click its uses, a drag moves it |
 | Backspace | Back to the previous recipe page |
 | Page Up / Page Down | Previous / next page; with Shift, the category |
 
@@ -67,7 +74,7 @@ Prefixes search one field:
 
 Each prefix can be set to always searched, only with its prefix, or off. Alt+Up and Alt+Down step through earlier searches.
 
-The button left of the search field turns on edit mode. In edit mode a click hides or shows an item; with Ctrl, every variant of it. Hidden items are kept in `config/bei/hidden.nbt`, bookmarks in `config/bei/bookmarks.nbt`.
+The button left of the search field turns on edit mode. In edit mode a click hides or shows an item; with Ctrl, every variant of it. Hidden items are kept in `config/bei/hidden.json`, bookmarks in `config/bei/bookmarks.json`.
 
 ## Options
 
@@ -76,7 +83,7 @@ The button left of the search field turns on edit mode. In edit mode a click hid
 | Item list | Shows the list beside menus. |
 | Columns | How many columns the list has at most. |
 | Bookmarks | Shows the bookmark list on the left. |
-| Cheat mode | Give: a click on the list gives the item. In creative this goes through the inventory, elsewhere through `/give` where the server allows it. |
+| Cheat mode | Give: a click on the list gives the item. In creative this goes through the inventory, elsewhere through `/give` where the server allows it. A click gives a full stack, a right click one. |
 | Ores, drops and trades | The JER categories on or off. |
 | Search | The mode of each prefix. |
 | Keys | Every key above. |
@@ -89,14 +96,151 @@ BEI changes nothing a vanilla server sees unless you act:
 - For any other recipe, the `+` button only shows it as a ghost in the grid. BEI never clicks items around for you.
 - Cheat mode sends `/give` only when the server's command tree offers it.
 
+BEI asks for `server.remote` so its client module stays on when you play on servers that aren't your own.
+
 The ore, drop and trade pages show vanilla data. A server's own datapacks can't be seen from the client.
 
 ## Adding your own
 
-Any mod can add data files for its own menus and recipe types, or for anyone else's:
+BEI reads three kinds of data files from every loaded mod, so any mod can describe its own menus and recipe types, or extend anyone else's. No code is needed: BEI draws what the files describe.
 
-- `crafting_layout/` announces a menu as a crafting menu, with a grid layout.
-- `recipe_category/` adds a category.
-- `recipe_catalyst/` adds the blocks and items that do a recipe type.
+```text
+data/<ns>/crafting_layout/*.json    a menu announces itself as a crafting menu
+data/<ns>/recipe_category/*.json    how the recipe screen draws recipes of some types
+data/<ns>/recipe_catalyst/*.json    the blocks and items that make a category's recipes
+```
 
-See [recipes and layouts](https://github.com/zinedinp/pumpkin-mod/blob/main/docs/recipes.md).
+Values of the mod's own config can be used in these files with `{"$config": "option"}`; they are resolved when BEI reads them.
+
+### Crafting layouts
+
+A layout tells BEI which slots of a menu are the input grid, the result and the player's inventory. With it, the menu counts as a crafting menu: the `+` button can fill it. BEI ships vanilla's menus in this format: the inventory, crafting table, furnaces, crafter, stonecutter, smithing table, brewing stand and anvil.
+
+`data/hello/crafting_layout/workbench.json`:
+
+```json
+{
+  "menu": "minecraft:crafting",
+  "title": "container.hello.workbench",
+  "grid": { "width": 3, "height": 3, "first_slot": 1 },
+  "result": 0,
+  "inventory": { "first_slot": 10, "count": 36 },
+  "recipe_types": ["minecraft:crafting"],
+  "book": "crafting"
+}
+```
+
+| Field | Effect |
+| --- | --- |
+| `menu` | The menu type, as vanilla names it (`minecraft:generic_9x3`, `minecraft:crafting` ...); `minecraft:inventory` for the player's own. Without a namespace, `minecraft`. |
+| `title` | Optional. Only menus with this title: shown text or a translation key. Use it when a server module opens a vanilla menu type for your own crafting block. |
+| `grid` | The input grid: `width`, `height`, and the menu slot of its top left cell. The cells follow row by row. |
+| `inputs` | Instead of `grid`: the input slots, for inputs that aren't a grid. |
+| `result` | Optional. The result slot. |
+| `inventory` | The first slot of the player's inventory in this menu, and how many there are (default 36). |
+| `recipe_types` | The recipe types this menu makes. Only these can be moved in. |
+| `book` | Optional. The vanilla recipe book shown beside it: `crafting`, `furnace`, `blast_furnace`, `smoker`. |
+
+For an open menu, a layout with a matching title wins. Next comes another mod's layout without a title, then BEI's own.
+
+Items are moved only through vanilla's `PlaceRecipe`, for recipes the server sent in its recipe book. Any other recipe is shown as a ghost in the grid: a shaped recipe placed as vanilla's recipe book places it (centred when it is under half the grid), a shapeless one row by row, loose `inputs` in order.
+
+### Recipe categories
+
+A category is one tab of the recipe screen. It lays out every recipe of its types in a box of `width x height` GUI pixels.
+
+`data/hello/recipe_category/smelting.json`:
+
+```json
+{
+  "title": "hello.category.smelting",
+  "icon": "furnace",
+  "recipe_types": ["minecraft:smelting"],
+  "width": 82,
+  "height": 54,
+  "order": 10,
+  "slot_frames": false,
+  "slots": [
+    { "role": "input", "x": 1, "y": 1 },
+    { "role": "output", "x": 61, "y": 19 }
+  ],
+  "widgets": [
+    { "type": "texture", "texture": "minecraft:gui/container/furnace.png",
+      "x": 0, "y": 0, "u": 55, "v": 16, "width": 82, "height": 54 },
+    { "type": "progress", "sprite": "minecraft:container/furnace/burn_progress",
+      "x": 24, "y": 18, "width": 24, "height": 16, "ticks_value": "cooking_time" },
+    { "type": "text", "text": "hello.category.experience", "value": "experience",
+      "x": 82, "y": 45, "align": "right" }
+  ]
+}
+```
+
+| Field | Effect |
+| --- | --- |
+| `title` | A translation key. |
+| `icon` | The tab's item. |
+| `recipe_types` | The recipe types it shows. |
+| `width`, `height` | The size of one recipe, in GUI pixels. |
+| `order` | Tabs sort by it, lowest first (default 0), then by id. |
+| `slot_frames` | Draw vanilla's 18x18 slot frame under each slot (default true). Turn it off when a texture already has them. |
+| `slots` | Where the recipe's items go. |
+| `widgets` | What is drawn besides the slots, in order, below the slots. |
+
+#### Slots
+
+| Field | Effect |
+| --- | --- |
+| `role` | `input` or `output`. |
+| `index` | The first input or output this slot shows (default 0). |
+| `x`, `y` | The top left corner of the 18x18 slot (the item sits 1 pixel in). |
+| `columns`, `rows` | A block of consecutive slots, starting at `index`. |
+| `grid` | `[width, height]`: a crafting grid. A shaped recipe is placed in it as vanilla places it in the crafting grid. |
+| `big` | A 26x26 result frame. |
+
+A slot with several items cycles through them once a second; Shift stops it. Drops carry a chance, an amount range and notes; these show in the slot's tooltip, and a range replaces the count. Inputs the player lacks get a red wash when the open menu can make the recipe.
+
+#### Widgets
+
+| `type` | Fields | Draws |
+| --- | --- | --- |
+| `texture` | `texture`, `x`, `y`, `u`, `v`, `width`, `height`, `texture_width`/`texture_height` (default 256) | A part of a texture, as vanilla's `blit`. |
+| `sprite` | `sprite`, `x`, `y`, `width`, `height` | A GUI sprite. |
+| `progress` | `sprite`, `x`, `y`, `width`, `height`, `direction` (`right`/`up`/`left`/`down`), `ticks` or `ticks_value` | A sprite that fills over that many ticks, then starts over. |
+| `text` | `text`, `x`, `y`, `value`, `divide` (default 1), `align` (`left`/`center`/`right`), `color` (default `#404040`), `shadow` | A translated text; `%s` takes the recipe's value, divided by `divide`. Without the value the text is left out. |
+| `graph` | `x`, `y`, `width`, `height`, `color` (default `#3FA0FF`) | The recipe's graph as columns, its range below; the tooltip names the y and value under the mouse. |
+| `entity` | `x`, `y`, `width`, `height` | The recipe's entity turning toward the mouse with its name beside it; only the name when the box is lower than 16 pixels. |
+| `shapeless` | `x`, `y`, `sprite` (default `bei:shapeless`) | A marker shown only for a crafting recipe without a shape. |
+
+Values that recipes carry:
+
+| Recipe type | Values |
+| --- | --- |
+| `minecraft:smelting`, `blasting`, `smoking`, `campfire_cooking` | `cooking_time` (ticks), `experience` |
+| `melon:trading` | `level` (not for the wandering trader), `max_uses`, `xp` |
+
+#### Recipe types
+
+| Type | Recipes |
+| --- | --- |
+| `minecraft:crafting` | Shaped, shapeless and transmute recipes; the special ones by example. |
+| `minecraft:smelting`, `blasting`, `smoking`, `campfire_cooking` | Cooking. |
+| `minecraft:stonecutting` | Stonecutter. |
+| `minecraft:smithing` | Smithing transform and trim. |
+| `minecraft:brewing` | Potion brewing: inputs ingredient, then the potion. |
+| `melon:world_gen` | Ores: blocks per chunk at each y, as a graph. |
+| `melon:block_drops` | Loot tables of blocks; the input is the block. |
+| `melon:mob_drops` | Loot tables of entities; the input is the spawn egg, the entity is the mob. |
+| `melon:chest_loot` | Loot tables of structure chests; the input is the container. |
+| `melon:trading` | Villager and wandering trader trades; the entity is the trader. |
+
+The `melon:*` types are on while the "Ores, drops and trades" option is. They show what the client knows: a server's own datapacks can't be seen.
+
+### Recipe catalysts
+
+`data/hello/recipe_catalyst/smelting.json`:
+
+```json
+{ "category": "hello:smelting", "items": ["furnace", "hello:kiln"] }
+```
+
+The items show beside the category's tabs. Their uses list the category's recipes. Catalysts of all mods add up.

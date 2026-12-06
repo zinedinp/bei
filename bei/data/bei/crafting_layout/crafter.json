@@ -1,0 +1,6 @@
+{
+  "menu": "minecraft:crafter_3x3",
+  "grid": { "width": 3, "height": 3, "first_slot": 0 },
+  "inventory": { "first_slot": 9 },
+  "recipe_types": ["minecraft:crafting"]
+}

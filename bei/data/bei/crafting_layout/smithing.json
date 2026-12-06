@@ -1,0 +1,7 @@
+{
+  "menu": "minecraft:smithing",
+  "inputs": [0, 1, 2],
+  "result": 3,
+  "inventory": { "first_slot": 4 },
+  "recipe_types": ["minecraft:smithing"]
+}
