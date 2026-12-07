@@ -1,6 +1,6 @@
 [mod]
 id = "bei"
-version = "0.1.0"
+version = "0.1.1"
 name = "Barely Enough Items"
 description = "An item list beside every menu, with search, bookmarks and the recipes and uses of every item, including where ores, drops and trades come from."
 authors = ["Zinedin Polic"]

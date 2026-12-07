@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "bei"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "pumpkin-mod-client",
  "serde",
@@ -41,6 +41,7 @@ dependencies = [
 [[package]]
 name = "pumpkin-mod-client"
 version = "0.2.0"
+source = "git+https://github.com/zinedinp/pumpkin-mod?branch=main#2ba4886c0328c68323bdcfddafa4df079c356352"
 dependencies = [
  "wit-bindgen",
 ]
