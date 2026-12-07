@@ -10,20 +10,21 @@ use pumpkin_mod_client::panel_builder::rect;
 use pumpkin_mod_client::stack::ItemStack;
 use pumpkin_mod_client::types::Size;
 
-use super::events::{EDIT, LIST, MARKS, SCREEN};
+use super::events::{BOOKMARK_BUTTON, CONFIG, LIST, MARKS, SCREEN};
 use super::state::{Bei, NOTHING_FOUND};
 use super::{Action, Host};
 use crate::bookmarks::Bookmarks;
 use crate::categories::Categories;
 use crate::cheat::Give;
 use crate::layouts::Layouts;
+use crate::list::{Area, SLOT_HIGHLIGHT};
 use crate::recipes::index::RecipeIndex;
 use crate::recipes::screen::Mode;
 use crate::recipes::{Recipe, Slot};
 use crate::settings::CheatMode;
 use crate::stacks::stack;
 use crate::text::Lang;
-use crate::ui::{BUTTON_HOVER, SLOT_HOVER};
+use crate::ui::BUTTON_HOVER;
 
 struct Fake {
     creative: bool,
@@ -161,12 +162,18 @@ fn menus_lay_out_and_find_their_layout() {
         bei.layout.as_ref().map(|l| l.id.as_str()),
         Some("bei:crafting")
     );
-    assert!(bei.list.area[0] >= 305.0, "right of the menu");
-    assert!(bei.search_rect[1] >= 37.0 + 166.0, "below the menu");
-    assert!(
-        bei.edit_rect[0] < bei.search_rect[0],
-        "the edit button left of the field"
+    // 427x240 GUI: 6 columns fit right of the menu, kept right; 4 stacks need one row.
+    assert_eq!(bei.list.slots, Area::new(313.0, 28.0, 108.0, 18.0));
+    assert_eq!(bei.list.nav, Area::new(313.0, 6.0, 108.0, 20.0));
+    assert_eq!(
+        bei.search_rect,
+        Area::new(313.0, 214.0, 88.0, 20.0),
+        "under the list"
     );
+    assert_eq!(bei.config_rect, Area::new(401.0, 214.0, 20.0, 20.0));
+    assert_eq!(bei.marks_button, Area::new(6.0, 214.0, 20.0, 20.0));
+    assert_eq!(bei.marks_grid.slots.x, 6.0, "bookmarks kept left");
+    bei.field = Some(5);
     let Some(content) = bei.beside(&host) else {
         unreachable!("the list shows")
     };
@@ -191,6 +198,15 @@ fn menus_lay_out_and_find_their_layout() {
             .count(),
         4
     );
+    assert!(
+        content
+            .ops
+            .iter()
+            .any(|op| matches!(op, Op::Field(f) if Area::of(&f.rect) == bei.search_rect))
+    );
+    let ids: Vec<u32> = content.regions.iter().map(|r| r.id).collect();
+    assert!(ids.contains(&CONFIG) && ids.contains(&BOOKMARK_BUTTON));
+    assert!(!ids.contains(&MARKS), "no bookmarks yet");
     bei.handle(Event::MenuClosed, &host);
     assert!(bei.beside(&host).is_none());
 }

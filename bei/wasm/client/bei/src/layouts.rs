@@ -200,9 +200,47 @@ pub fn place_in_grid(grid: (usize, usize), recipe: (usize, usize), entries: usiz
     out
 }
 
+/// JEI's `CraftingGridHelper.getShapelessSize`: the square a shapeless recipe fills.
+#[must_use]
+pub const fn shapeless_size(inputs: usize) -> usize {
+    match inputs {
+        0 | 1 => 1,
+        2..=4 => 2,
+        _ => 3,
+    }
+}
+
+/// JEI's `CraftingGridHelper.getCraftingIndex`: the 3x3 cell of input `i`
+/// of a `width x height` recipe. JEI centres thin recipes, vanilla doesn't.
+#[must_use]
+pub fn crafting_index(i: usize, (width, height): (usize, usize)) -> usize {
+    if width == 1 {
+        if height == 3 || height == 2 { i * 3 + 1 } else { 4 }
+    } else if height == 1 || (width == 3 && height == 2) {
+        i + 3
+    } else if width == 2 {
+        i + usize::from(i > 1) + usize::from(i > 3)
+    } else {
+        i
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn jei_places_small_recipes_in_the_middle() {
+        let cells = |shape, n| (0..n).map(|i| crafting_index(i, shape)).collect::<Vec<_>>();
+        assert_eq!(cells((1, 2), 2), [1, 4], "a stick in the middle column");
+        assert_eq!(cells((1, 1), 1), [4]);
+        assert_eq!(cells((3, 1), 3), [3, 4, 5], "a slab in the middle row");
+        assert_eq!(cells((2, 2), 4), [0, 1, 3, 4]);
+        assert_eq!(cells((2, 3), 6), [0, 1, 3, 4, 6, 7]);
+        assert_eq!(cells((3, 2), 6), [3, 4, 5, 6, 7, 8]);
+        assert_eq!(cells((3, 3), 9), (0..9).collect::<Vec<_>>());
+        assert_eq!([1, 2, 4, 5, 9].map(shapeless_size), [1, 2, 2, 3, 3]);
+    }
 
     const INVENTORY: &str = r#"{"menu": "inventory", "grid": {"width": 2, "height": 2, "first_slot": 1}, "result": 0,
         "inventory": {"first_slot": 9}, "recipe_types": ["crafting"], "book": "crafting"}"#;

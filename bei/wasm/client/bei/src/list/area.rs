@@ -55,7 +55,12 @@ impl Area {
     #[must_use]
     pub fn inset(self, by: f32) -> Self {
         let by = by.min((self.w / 2.0).floor()).min((self.h / 2.0).floor());
-        Self::new(self.x + by, self.y + by, self.w - 2.0 * by, self.h - 2.0 * by)
+        Self::new(
+            self.x + by,
+            self.y + by,
+            self.w - 2.0 * by,
+            self.h - 2.0 * by,
+        )
     }
 
     #[must_use]
@@ -128,7 +133,11 @@ mod tests {
     fn crops_insets_and_unions() {
         let a = Area::new(10.0, 20.0, 100.0, 50.0);
         assert_eq!(a.inset(6.0), Area::new(16.0, 26.0, 88.0, 38.0));
-        assert_eq!(Area::new(0.0, 0.0, 5.0, 40.0).inset(6.0).w, 1.0, "at most half");
+        assert_eq!(
+            Area::new(0.0, 0.0, 5.0, 40.0).inset(6.0).w,
+            1.0,
+            "at most half"
+        );
         assert_eq!(a.crop_bottom(22.0).h, 28.0);
         assert_eq!(a.crop_top(60.0), Area::new(10.0, 70.0, 100.0, 0.0));
         assert_eq!(a.keep_bottom(20.0), Area::new(10.0, 50.0, 100.0, 20.0));

@@ -37,8 +37,11 @@ fn grids_place_shapes_like_the_crafting_grid() {
     assert_eq!(
         (placed[1].x, placed[1].y),
         (19.0, 1.0),
-        "shapeless: row by row"
+        "shapeless: row by row in a 2x2 square"
     );
+    torch.inputs.truncate(1);
+    let placed = place(&category(CRAFTING), &torch);
+    assert_eq!((placed[0].x, placed[0].y), (19.0, 19.0), "one input: the middle");
 }
 
 #[test]
@@ -138,7 +141,10 @@ fn ops_for_slots_widgets_and_missing() {
         &[],
     );
     assert!(
-        !b.build().ops.iter().any(|op| matches!(op, Op::Sprite(_))),
+        !b.build()
+            .ops
+            .iter()
+            .any(|op| matches!(op, Op::Sprite(s) if s.sprite == "bei:icons/shapeless_icon_v2")),
         "shaped: no marker"
     );
 }

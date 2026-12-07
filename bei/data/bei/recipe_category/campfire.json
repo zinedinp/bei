@@ -5,9 +5,8 @@
     "minecraft:campfire_cooking"
   ],
   "width": 82,
-  "height": 64,
+  "height": 44,
   "order": 13,
-  "slot_frames": false,
   "slots": [
     {
       "role": "input",
@@ -17,23 +16,39 @@
     {
       "role": "output",
       "x": 61,
-      "y": 19
+      "y": 9,
+      "big": true
     }
   ],
   "widgets": [
     {
-      "type": "texture",
-      "texture": "minecraft:gui/container/furnace.png",
-      "x": 0,
-      "y": 0,
-      "u": 55,
-      "v": 16,
-      "width": 82,
-      "height": 54
+      "type": "sprite",
+      "sprite": "bei:recipe_arrow",
+      "x": 26,
+      "y": 7,
+      "width": 22,
+      "height": 16
     },
     {
       "type": "progress",
-      "sprite": "minecraft:container/furnace/lit_progress",
+      "sprite": "bei:recipe_arrow_filled",
+      "x": 26,
+      "y": 7,
+      "width": 22,
+      "height": 16,
+      "ticks_value": "cooking_time"
+    },
+    {
+      "type": "sprite",
+      "sprite": "bei:icons/flame_empty",
+      "x": 1,
+      "y": 20,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "type": "progress",
+      "sprite": "bei:icons/flame",
       "x": 1,
       "y": 20,
       "width": 14,
@@ -42,30 +57,16 @@
       "ticks": 300
     },
     {
-      "type": "progress",
-      "sprite": "minecraft:container/furnace/burn_progress",
-      "x": 24,
-      "y": 18,
-      "width": 24,
-      "height": 16,
-      "ticks_value": "cooking_time"
-    },
-    {
-      "type": "text",
-      "text": "bei.category.cooking.experience",
-      "value": "experience",
-      "x": 82,
-      "y": 0,
-      "align": "right"
-    },
-    {
       "type": "text",
       "text": "bei.category.cooking.time",
       "value": "cooking_time",
       "divide": 20,
-      "x": 82,
-      "y": 56,
-      "align": "right"
+      "format": "integer",
+      "hide_zero": true,
+      "x": 41,
+      "y": 36,
+      "align": "center",
+      "color": "#808080"
     }
   ]
 }

@@ -2,6 +2,8 @@
 
 use pumpkin_mod_client::config::Value;
 
+use crate::list::toggles::Toggles;
+
 /// How a search prefix counts (`@` mod, `#` tag, `$` tooltip, `%` tab, `&` id).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrefixMode {
@@ -53,6 +55,9 @@ pub enum CheatMode {
     Give,
 }
 
+/// A key option left unbound (vanilla's `InputConstants.UNKNOWN`).
+pub const UNBOUND: &str = "key.keyboard.unknown";
+
 /// The keys, as vanilla names them; `toggle` and `focus_search` go with Control.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Keys {
@@ -62,8 +67,24 @@ pub struct Keys {
     pub uses: String,
     pub bookmark: String,
     pub back: String,
+    /// The recipe screen's pages (JEI's `nextRecipePage`).
     pub next_page: String,
     pub previous_page: String,
+    /// The list's pages, unbound as JEI's `nextPage`.
+    pub list_next_page: String,
+    pub list_previous_page: String,
+    /// Unbound as JEI's `toggleEditMode`.
+    pub toggle_edit_mode: String,
+    /// Unbound as JEI's `toggleCheatMode`.
+    pub toggle_cheat_mode: String,
+}
+
+impl Keys {
+    /// `key` when it is bound.
+    #[must_use]
+    pub fn bound(key: &str) -> Option<&str> {
+        (!key.is_empty() && key != UNBOUND).then_some(key)
+    }
 }
 
 impl Default for Keys {
@@ -78,6 +99,10 @@ impl Default for Keys {
             back: key("backspace"),
             next_page: key("page.down"),
             previous_page: key("page.up"),
+            list_next_page: UNBOUND.to_owned(),
+            list_previous_page: UNBOUND.to_owned(),
+            toggle_edit_mode: UNBOUND.to_owned(),
+            toggle_cheat_mode: UNBOUND.to_owned(),
         }
     }
 }
@@ -88,7 +113,10 @@ pub struct Settings {
     /// At most this many columns.
     pub columns: usize,
     pub bookmarks: bool,
+    /// Cheat mode to start with; the config button toggles it.
     pub cheat: CheatMode,
+    /// `EDIT_MODE` and `HIDE_UNTIL_SEARCH` to start with; keys and the config button toggle them.
+    pub start: Toggles,
     /// The resource categories: ores, drops and trades.
     pub resources: bool,
     pub search: SearchModes,
@@ -102,6 +130,7 @@ impl Default for Settings {
             columns: 9,
             bookmarks: true,
             cheat: CheatMode::Off,
+            start: Toggles::NONE,
             resources: true,
             search: SearchModes::default(),
             keys: Keys::default(),
@@ -139,6 +168,10 @@ impl Settings {
             } else {
                 CheatMode::Off
             },
+            start: start(
+                flag("edit_mode", false),
+                flag("hide_when_not_searching", false),
+            ),
             resources: flag("resources", d.resources),
             search: SearchModes {
                 mod_name: mode("search_mod", d.search.mod_name),
@@ -156,9 +189,21 @@ impl Settings {
                 back: key("key_back", d.keys.back),
                 next_page: key("key_next_page", d.keys.next_page),
                 previous_page: key("key_previous_page", d.keys.previous_page),
+                list_next_page: key("key_list_next_page", d.keys.list_next_page),
+                list_previous_page: key("key_list_previous_page", d.keys.list_previous_page),
+                toggle_edit_mode: key("key_toggle_edit_mode", d.keys.toggle_edit_mode),
+                toggle_cheat_mode: key("key_toggle_cheat_mode", d.keys.toggle_cheat_mode),
             },
         }
     }
+}
+
+/// The switches the options start.
+fn start(edit_mode: bool, hide_until_search: bool) -> Toggles {
+    let mut start = Toggles::NONE;
+    start.set(Toggles::EDIT_MODE, edit_mode);
+    start.set(Toggles::HIDE_UNTIL_SEARCH, hide_until_search);
+    start
 }
 
 #[cfg(test)]

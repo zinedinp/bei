@@ -5,6 +5,7 @@
 use serde::Deserialize;
 
 use crate::stacks::qualify;
+use crate::text::number;
 
 /// What a slot shows of a recipe.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -30,9 +31,12 @@ pub struct SlotSpec {
     pub columns: usize,
     #[serde(default = "one")]
     pub rows: usize,
-    /// A 26x26 result frame instead of 18x18.
+    /// The output slot's 26x26 background instead of the 18x18 one.
     #[serde(default)]
     pub big: bool,
+    /// Draws the slot background or not, whatever `slot_frames` says.
+    #[serde(default)]
+    pub frame: Option<bool>,
 }
 
 const fn one() -> usize {
@@ -48,6 +52,33 @@ pub enum Direction {
     Up,
     Left,
     Down,
+}
+
+/// How a text widget writes its number.
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum NumberFormat {
+    /// Up to two decimals: `1.5`, `2`.
+    #[default]
+    Plain,
+    /// Java's `int` division: `7`.
+    Integer,
+    /// Java's `Float.toString`: `1.0`, `0.35`.
+    Float,
+}
+
+impl NumberFormat {
+    #[must_use]
+    pub fn show(self, value: f32) -> String {
+        match self {
+            Self::Plain => number(value),
+            Self::Integer => number(value.trunc()),
+            Self::Float => {
+                let text = number(value);
+                if text.contains('.') { text } else { format!("{text}.0") }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
@@ -109,6 +140,11 @@ pub enum Widget {
         #[serde(default = "one_f")]
         divide: f32,
         #[serde(default)]
+        format: NumberFormat,
+        /// Nothing shows while the value is zero or less.
+        #[serde(default)]
+        hide_zero: bool,
+        #[serde(default)]
         align: Align,
         #[serde(default = "gray")]
         color: String,
@@ -131,17 +167,20 @@ pub enum Widget {
         width: f32,
         height: f32,
     },
-    /// A sprite shown only for a crafting recipe without a shape.
+    /// `ShapelessIcon`: 8x8, only for a crafting recipe without a shape;
+    /// the top right corner unless placed.
     Shapeless {
-        x: f32,
-        y: f32,
+        #[serde(default)]
+        x: Option<f32>,
+        #[serde(default)]
+        y: Option<f32>,
         #[serde(default = "shapeless_sprite")]
         sprite: String,
     },
 }
 
 fn shapeless_sprite() -> String {
-    "bei:shapeless".to_owned()
+    "bei:icons/shapeless_icon_v2".to_owned()
 }
 
 const fn texture_size() -> f32 {
@@ -174,7 +213,7 @@ struct Raw {
     slots: Vec<SlotSpec>,
     #[serde(default)]
     widgets: Vec<Widget>,
-    /// Vanilla slot frames under the slots.
+    /// JEI's slot backgrounds under the slots.
     #[serde(default = "yes")]
     slot_frames: bool,
 }
@@ -313,90 +352,4 @@ impl Categories {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    const CRAFTING: &str = r##"{
-        "title": "bei.category.crafting", "icon": "crafting_table",
-        "recipe_types": ["crafting"], "width": 116, "height": 54, "order": 5,
-        "slots": [
-            {"role": "input", "x": 1, "y": 1, "grid": [3, 3]},
-            {"role": "output", "x": 95, "y": 19, "big": true}
-        ],
-        "widgets": [
-            {"type": "texture", "texture": "minecraft:gui/container/crafting_table.png",
-             "x": 0, "y": 0, "u": 29, "v": 16, "width": 116, "height": 54},
-            {"type": "shapeless", "x": 97, "y": 0},
-            {"type": "text", "text": "t", "x": 0, "y": 0, "value": "cooking_time", "divide": 20, "color": "#FF0000"},
-            {"type": "progress", "sprite": "s", "x": 0, "y": 0, "width": 4, "height": 4, "direction": "up", "ticks": 300}
-        ]
-    }"##;
-
-    #[test]
-    fn categories_parse_sort_and_take_catalysts() {
-        let smelting = r#"{"title": "s", "icon": "furnace", "recipe_types": ["smelting"], "width": 82, "height": 54}"#;
-        let (categories, errors) = Categories::parse(
-            [("bei:crafting", CRAFTING), ("bei:smelting", smelting)],
-            [
-                (
-                    "bei:crafting",
-                    r#"{"category": "bei:crafting", "items": ["crafting_table", "crafter", "crafting_table"]}"#,
-                ),
-                (
-                    "bei:nothing",
-                    r#"{"category": "bei:nothing", "items": ["stone"]}"#,
-                ),
-            ],
-        );
-        assert_eq!(errors.len(), 1, "{errors:?}");
-        let [smelting, crafting] = categories.list() else {
-            unreachable!("two categories")
-        };
-        assert_eq!(smelting.id, "bei:smelting", "order 0 before 5");
-        assert!(smelting.slot_frames);
-        assert_eq!(crafting.icon, "minecraft:crafting_table");
-        assert!(crafting.shows("minecraft:crafting"));
-        assert_eq!(crafting.slots[0].grid, Some([3, 3]));
-        assert_eq!(crafting.slots[1].columns, 1);
-        assert!(crafting.slots[1].big);
-        assert_eq!(
-            crafting.catalysts,
-            ["minecraft:crafting_table", "minecraft:crafter"]
-        );
-        assert!(
-            matches!(&crafting.widgets[1], Widget::Shapeless { sprite, .. } if sprite == "bei:shapeless")
-        );
-        assert!(
-            matches!(&crafting.widgets[2], Widget::Text { divide, align: Align::Left, color, .. } if (*divide - 20.0).abs() < 0.1 && color == "#FF0000")
-        );
-        assert!(matches!(
-            &crafting.widgets[3],
-            Widget::Progress {
-                direction: Direction::Up,
-                ticks: Some(_),
-                ..
-            }
-        ));
-        assert_eq!(
-            categories
-                .catalyst_of("minecraft:crafter")
-                .collect::<Vec<_>>(),
-            [1]
-        );
-        assert_eq!(categories.for_type("minecraft:smelting"), Some(0));
-        assert_eq!(categories.for_type("minecraft:brewing"), None);
-    }
-
-    #[test]
-    fn bad_categories_are_refused() {
-        let (categories, errors) = Categories::parse(
-            [
-                ("a", &*CRAFTING.replace("\"shapeless\"", "\"hologram\"")),
-                ("b", &*CRAFTING.replace("\"height\": 54,", "\"height\": 0,")),
-            ],
-            [],
-        );
-        assert_eq!(categories.list(), &[] as &[Category]);
-        assert_eq!(errors.len(), 2);
-    }
-}
+mod tests;

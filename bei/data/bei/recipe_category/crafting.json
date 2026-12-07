@@ -7,7 +7,6 @@
   "width": 116,
   "height": 54,
   "order": 0,
-  "slot_frames": false,
   "slots": [
     {
       "role": "input",
@@ -27,19 +26,15 @@
   ],
   "widgets": [
     {
-      "type": "texture",
-      "texture": "minecraft:gui/container/crafting_table.png",
-      "x": 0,
-      "y": 0,
-      "u": 29,
-      "v": 16,
-      "width": 116,
-      "height": 54
+      "type": "sprite",
+      "sprite": "bei:recipe_arrow",
+      "x": 61,
+      "y": 19,
+      "width": 22,
+      "height": 16
     },
     {
-      "type": "shapeless",
-      "x": 97,
-      "y": 0
+      "type": "shapeless"
     }
   ]
 }

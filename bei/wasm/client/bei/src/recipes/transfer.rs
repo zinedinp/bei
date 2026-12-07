@@ -11,6 +11,9 @@ use super::Recipe;
 use crate::layouts::{CraftingLayout, place_in_grid};
 use crate::stacks::is_empty;
 
+/// The player's own menu.
+const INVENTORY: &str = "minecraft:inventory";
+
 /// What the button does.
 #[derive(Clone, Debug)]
 pub enum Transfer {
@@ -21,6 +24,9 @@ pub enum Transfer {
         container: u32,
         slots: Vec<GhostSlot>,
     },
+    /// Shown but off: too large for the inventory's 2x2 grid
+    /// (`PlayerRecipeTransferHandler`'s user-facing error).
+    TooLarge,
     /// The open menu doesn't make it, or its grid is too small.
     NotHere,
     /// Nothing to place (ores, drops, trades).
@@ -44,7 +50,11 @@ impl Transfer {
             (None, _) => recipe.inputs.len() <= layout.inputs.len(),
         };
         if !fits {
-            return Self::NotHere;
+            return if layout.menu == INVENTORY {
+                Self::TooLarge
+            } else {
+                Self::NotHere
+            };
         }
         match recipe.book_id {
             Some(id) => Self::Place {
@@ -61,7 +71,10 @@ impl Transfer {
     /// Whether the button shows.
     #[must_use]
     pub const fn shown(&self) -> bool {
-        matches!(self, Self::Place { .. } | Self::Ghost { .. })
+        matches!(
+            self,
+            Self::Place { .. } | Self::Ghost { .. } | Self::TooLarge
+        )
     }
 }
 
@@ -184,10 +197,11 @@ mod tests {
         assert!(
             matches!(
                 Transfer::decide(&shaped(3, 3, "planks"), Some(&inventory()), 0),
-                Transfer::NotHere
+                Transfer::TooLarge
             ),
             "3x3 doesn't fit 2x2"
         );
+        assert!(Transfer::TooLarge.shown());
         table.placeable = false;
         assert!(matches!(
             Transfer::decide(&table, Some(&crafting()), 3),

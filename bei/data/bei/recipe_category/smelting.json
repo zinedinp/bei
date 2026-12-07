@@ -4,10 +4,9 @@
   "recipe_types": [
     "minecraft:smelting"
   ],
-  "width": 82,
-  "height": 64,
+  "width": 116,
+  "height": 54,
   "order": 10,
-  "slot_frames": false,
   "slots": [
     {
       "role": "input",
@@ -16,24 +15,48 @@
     },
     {
       "role": "output",
-      "x": 61,
-      "y": 19
+      "x": 95,
+      "y": 19,
+      "big": true
     }
   ],
   "widgets": [
     {
-      "type": "texture",
-      "texture": "minecraft:gui/container/furnace.png",
+      "type": "sprite",
+      "sprite": "bei:slot",
       "x": 0,
-      "y": 0,
-      "u": 55,
-      "v": 16,
-      "width": 82,
-      "height": 54
+      "y": 36,
+      "width": 18,
+      "height": 18
+    },
+    {
+      "type": "sprite",
+      "sprite": "bei:recipe_arrow",
+      "x": 46,
+      "y": 17,
+      "width": 22,
+      "height": 16
     },
     {
       "type": "progress",
-      "sprite": "minecraft:container/furnace/lit_progress",
+      "sprite": "bei:recipe_arrow_filled",
+      "x": 46,
+      "y": 17,
+      "width": 22,
+      "height": 16,
+      "ticks_value": "cooking_time"
+    },
+    {
+      "type": "sprite",
+      "sprite": "bei:icons/flame_empty",
+      "x": 1,
+      "y": 20,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "type": "progress",
+      "sprite": "bei:icons/flame",
       "x": 1,
       "y": 20,
       "width": 14,
@@ -42,30 +65,27 @@
       "ticks": 300
     },
     {
-      "type": "progress",
-      "sprite": "minecraft:container/furnace/burn_progress",
-      "x": 24,
-      "y": 18,
-      "width": 24,
-      "height": 16,
-      "ticks_value": "cooking_time"
-    },
-    {
       "type": "text",
       "text": "bei.category.cooking.experience",
       "value": "experience",
-      "x": 82,
+      "format": "float",
+      "hide_zero": true,
+      "x": 116,
       "y": 0,
-      "align": "right"
+      "align": "right",
+      "color": "#808080"
     },
     {
       "type": "text",
       "text": "bei.category.cooking.time",
       "value": "cooking_time",
       "divide": 20,
-      "x": 82,
-      "y": 56,
-      "align": "right"
+      "format": "integer",
+      "hide_zero": true,
+      "x": 58,
+      "y": 46,
+      "align": "center",
+      "color": "#808080"
     }
   ]
 }

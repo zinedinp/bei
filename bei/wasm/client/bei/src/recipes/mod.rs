@@ -1,8 +1,11 @@
 //! Recipes as the recipe screen shows them: the client's recipe registry,
 //! and with the resource categories ores, drops and trades.
 
+pub mod buttons;
 pub mod category_view;
 pub mod index;
+pub mod layout;
+pub mod order;
 pub mod resources;
 pub mod screen;
 pub mod screen_view;

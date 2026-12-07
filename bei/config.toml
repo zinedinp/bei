@@ -40,6 +40,23 @@ side = "client"
 enabled_if = "enabled"
 
 [[category.option]]
+id = "edit_mode"
+name = "config.bei.edit_mode"
+type = "bool"
+default = false
+description = "config.bei.edit_mode.description"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "hide_when_not_searching"
+name = "config.bei.hide_when_not_searching"
+type = "bool"
+default = false
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
 id = "resources"
 name = "config.bei.resources"
 type = "bool"
@@ -162,5 +179,37 @@ id = "key_previous_page"
 name = "config.bei.key_previous_page"
 type = "key"
 default = "key.keyboard.page.up"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_list_next_page"
+name = "config.bei.key_list_next_page"
+type = "key"
+default = "key.keyboard.unknown"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_list_previous_page"
+name = "config.bei.key_list_previous_page"
+type = "key"
+default = "key.keyboard.unknown"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_toggle_edit_mode"
+name = "config.bei.key_toggle_edit_mode"
+type = "key"
+default = "key.keyboard.unknown"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_toggle_cheat_mode"
+name = "config.bei.key_toggle_cheat_mode"
+type = "key"
+default = "key.keyboard.unknown"
 side = "client"
 enabled_if = "enabled"

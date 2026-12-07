@@ -1,8 +1,11 @@
 //! BEI's glue to Melon: the state behind the panels, what events do to it,
 //! and the panel content built from it. Only `host` calls into Melon.
 
+pub mod beside;
 pub mod events;
+mod overlay_input;
 pub mod panels;
+mod screen_input;
 pub mod state;
 #[cfg(test)]
 mod tests;

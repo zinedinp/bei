@@ -4,6 +4,11 @@
 pub trait Lang {
     /// `key` translated, `%s` filled from `args`; the key when missing.
     fn tr(&self, key: &str, args: &[String]) -> String;
+
+    /// `text`'s width in GUI pixels; six per character unless the host measures.
+    fn width(&self, text: &str) -> f32 {
+        crate::units::px(text.chars().count()) * 6.0
+    }
 }
 
 /// Up to two decimals, without trailing zeros.

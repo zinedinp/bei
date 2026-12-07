@@ -32,6 +32,10 @@ impl Lang for Calls {
     fn tr(&self, key: &str, args: &[String]) -> String {
         text::translate(key, args)
     }
+
+    fn width(&self, line: &str) -> f32 {
+        text::width(line)
+    }
 }
 
 impl Host for Calls {
@@ -87,10 +91,6 @@ fn load_data(bei: &mut Bei) {
     );
     bei.categories = parsed;
     report(&errors);
-}
-
-fn hint() -> String {
-    text::translate("bei.search.hint", &[])
 }
 
 impl Client {
@@ -203,8 +203,9 @@ impl Module for Client {
         load_data(&mut bei);
         self.load_catalog(&mut bei);
         self.load_recipes(&mut bei);
+        // JEI's search field has no hint (`GuiTextFieldFilter`).
         bei.field = Some(text_field::create(&FieldSpec {
-            hint: hint(),
+            hint: String::new(),
             max_length: 128,
         }));
         let actions = menu::current().map_or_default(|m| bei.handle(Event::Menu(m), &Calls));
@@ -229,12 +230,7 @@ impl Module for Client {
                         self.load_recipes(&mut bei);
                     }
                 }
-                Event::Language => {
-                    self.load_catalog(&mut bei);
-                    if let Some(field) = bei.field {
-                        text_field::set_hint(field, &hint());
-                    }
-                }
+                Event::Language => self.load_catalog(&mut bei),
                 Event::Recipes => self.load_recipes(&mut bei),
                 event => {
                     if matches!(event, Event::Menu(_)) {

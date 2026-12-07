@@ -4,38 +4,85 @@
   "recipe_types": [
     "minecraft:brewing"
   ],
-  "width": 82,
-  "height": 40,
+  "width": 114,
+  "height": 61,
   "order": 40,
+  "slot_frames": false,
   "slots": [
     {
       "role": "input",
-      "index": 0,
-      "x": 24,
-      "y": 1
+      "x": 1,
+      "y": 37,
+      "index": 1
     },
     {
       "role": "input",
-      "index": 1,
-      "x": 1,
-      "y": 22
+      "x": 24,
+      "y": 44,
+      "index": 1
+    },
+    {
+      "role": "input",
+      "x": 47,
+      "y": 37,
+      "index": 1
+    },
+    {
+      "role": "input",
+      "x": 24,
+      "y": 3,
+      "index": 0
     },
     {
       "role": "output",
-      "x": 61,
-      "y": 22
+      "x": 81,
+      "y": 3,
+      "frame": true
     }
   ],
   "widgets": [
     {
-      "type": "texture",
-      "texture": "minecraft:gui/container/furnace.png",
-      "u": 79,
-      "v": 34,
-      "width": 24,
-      "height": 17,
-      "x": 28,
-      "y": 21
+      "type": "sprite",
+      "sprite": "bei:brewing_stand_background_v2",
+      "x": 0,
+      "y": 1,
+      "width": 64,
+      "height": 60
+    },
+    {
+      "type": "sprite",
+      "sprite": "bei:brewing_stand_blaze_heat",
+      "x": 5,
+      "y": 30,
+      "width": 18,
+      "height": 4
+    },
+    {
+      "type": "progress",
+      "sprite": "bei:brewing_stand_bubbles",
+      "x": 9,
+      "y": 1,
+      "width": 11,
+      "height": 28,
+      "direction": "up",
+      "ticks": 14
+    },
+    {
+      "type": "progress",
+      "sprite": "bei:brewing_stand_arrow",
+      "x": 43,
+      "y": 3,
+      "width": 7,
+      "height": 27,
+      "direction": "down",
+      "ticks": 400
+    },
+    {
+      "type": "text",
+      "text": "bei.category.brewing.steps",
+      "x": 70,
+      "y": 28,
+      "color": "#808080"
     }
   ]
 }

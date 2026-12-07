@@ -1,6 +1,6 @@
-//! Hiding items from the list (JEI's edit mode): a click hides or shows
-//! one stack, with Control every stack of the item. Kept in
-//! `config/bei/hidden.json`.
+//! Hiding items from the list (JEI's edit mode): Control+click hides or
+//! shows one stack, Control+right-click every stack of the item (wildcard).
+//! Kept in `config/bei/hidden.json`.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use pumpkin_mod_client::stack::ItemStack;
 use serde::{Deserialize, Serialize};
 
+use crate::list;
 use crate::stacks::{Stored, read_json, same, write_json};
 
 #[derive(Default, Serialize, Deserialize)]
@@ -21,8 +22,9 @@ struct File {
 
 pub struct Hidden {
     path: PathBuf,
-    /// Exact stacks.
+    /// Exact stacks (`HideMode.SINGLE`).
     stacks: Vec<ItemStack>,
+    /// Item ids (`HideMode.WILDCARD`).
     items: BTreeSet<String>,
     /// Edit mode is on: hidden items show, marked.
     pub editing: bool,
@@ -43,21 +45,30 @@ impl Hidden {
         }
     }
 
+    /// How `stack` is hidden (`getIngredientHiddenUsingConfigFile`).
     #[must_use]
-    pub fn hides(&self, stack: &ItemStack) -> bool {
-        self.items.contains(&stack.id) || self.stacks.iter().any(|s| same(s, stack))
+    pub fn modes(&self, stack: &ItemStack) -> list::Hidden {
+        list::Hidden {
+            single: self.stacks.iter().any(|s| same(s, stack)),
+            wildcard: self.items.contains(&stack.id),
+        }
     }
 
-    /// Hides `stack` (every stack of its item with `whole`), or shows it again.
+    #[must_use]
+    pub fn hides(&self, stack: &ItemStack) -> bool {
+        self.modes(stack) != list::Hidden::default()
+    }
+
+    /// Hides `stack` by itself or, with `wildcard`, by its item; or shows it
+    /// again in that mode (`IngredientCommands.toggleIngredientVisibility`).
     ///
     /// # Errors
     /// When the file can't be written; the change stays in memory.
-    pub fn toggle(&mut self, stack: &ItemStack, whole: bool) -> Result<(), String> {
-        if whole || self.items.contains(&stack.id) {
+    pub fn toggle(&mut self, stack: &ItemStack, wildcard: bool) -> Result<(), String> {
+        if wildcard {
             if !self.items.remove(&stack.id) {
                 self.items.insert(stack.id.clone());
             }
-            self.stacks.retain(|s| s.id != stack.id);
         } else if let Some(i) = self.stacks.iter().position(|s| same(s, stack)) {
             self.stacks.remove(i);
         } else {
@@ -93,16 +104,21 @@ mod tests {
         assert!(!hidden.hides(&stack("potion", 1)), "only that potion");
         hidden.toggle(&stack("potion", 1), true)?;
         assert!(hidden.hides(&stack("potion", 1)));
+        let both = list::Hidden {
+            single: true,
+            wildcard: true,
+        };
+        assert_eq!(hidden.modes(&water), both, "the modes are kept apart");
         let again = Hidden::load(path.clone());
         assert!(again.hides(&water) && again.hides(&stone));
         hidden.toggle(&water, false)?;
-        assert!(
-            !hidden.hides(&water),
-            "a hidden item shows again as a whole"
-        );
+        assert!(!hidden.modes(&water).single);
+        assert!(hidden.hides(&water), "still hidden by its item");
+        hidden.toggle(&water, true)?;
+        assert!(!hidden.hides(&water));
         hidden.toggle(&stone, false)?;
         assert!(!Hidden::load(path).hides(&stone));
-        assert_eq!(hidden.revision, 5);
+        assert_eq!(hidden.revision, 6);
         let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }

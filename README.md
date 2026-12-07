@@ -18,7 +18,7 @@ bei/
   config.toml                          options: the config screen in the launcher and in game
   icon.png
   assets/bei/lang/                     English and German texts
-  assets/bei/textures/gui/sprites/     the shapeless marker
+  assets/bei/textures/gui/sprites/     JEI's GUI sprites: window, tabs, buttons, slots, arrows, icons
   data/bei/crafting_layout/*.json      vanilla's crafting menus: which slots are the grid
   data/bei/recipe_category/*.json      how each recipe type is drawn: slots, textures, arrows, text, graphs
   data/bei/recipe_catalyst/*.json      the blocks and items that do each recipe type
@@ -54,6 +54,7 @@ cargo test
 | A | Bookmark the item under the mouse; a click on a bookmark shows its recipes, a right click its uses, a drag moves it |
 | Backspace | Back to the previous recipe page |
 | Page Up / Page Down | Previous / next page; with Shift, the category |
+| E | Close the recipe screen |
 
 All keys can be rebound in the options. The search works like JEI's:
 
@@ -74,7 +75,7 @@ Prefixes search one field:
 
 Each prefix can be set to always searched, only with its prefix, or off. Alt+Up and Alt+Down step through earlier searches.
 
-The button left of the search field turns on edit mode. In edit mode a click hides or shows an item; with Ctrl, every variant of it. Hidden items are kept in `config/bei/hidden.json`, bookmarks in `config/bei/bookmarks.json`.
+The button right of the search field holds the overlay toggles like JEI's: Ctrl+click turns cheat mode on or off, Ctrl+right click hides the list until you search. The button bottom left shows or hides the bookmarks. Edit mode is an option (or a key, unbound by default): in it Ctrl+click hides or shows an item, Ctrl+right click every variant of it. Hidden items are kept in `config/bei/hidden.json`, bookmarks in `config/bei/bookmarks.json`.
 
 ## Options
 
@@ -83,7 +84,9 @@ The button left of the search field turns on edit mode. In edit mode a click hid
 | Item list | Shows the list beside menus. |
 | Columns | How many columns the list has at most. |
 | Bookmarks | Shows the bookmark list on the left. |
-| Cheat mode | Give: a click on the list gives the item. In creative this goes through the inventory, elsewhere through `/give` where the server allows it. A click gives a full stack, a right click one. |
+| Cheat mode | Give: a click on the list gives the item. In creative this goes through the inventory, elsewhere through `/give` where the server allows it. A click or right click gives one, Shift+click or a middle click a full stack. |
+| Edit mode | Ctrl+click hides items from the list. |
+| Hide until searching | The list stays hidden while the search is empty. |
 | Ores, drops and trades | The JER categories on or off. |
 | Search | The mode of each prefix. |
 | Keys | Every key above. |
@@ -159,18 +162,16 @@ A category is one tab of the recipe screen. It lays out every recipe of its type
   "width": 82,
   "height": 54,
   "order": 10,
-  "slot_frames": false,
   "slots": [
     { "role": "input", "x": 1, "y": 1 },
-    { "role": "output", "x": 61, "y": 19 }
+    { "role": "output", "x": 61, "y": 19, "big": true }
   ],
   "widgets": [
-    { "type": "texture", "texture": "minecraft:gui/container/furnace.png",
-      "x": 0, "y": 0, "u": 55, "v": 16, "width": 82, "height": 54 },
-    { "type": "progress", "sprite": "minecraft:container/furnace/burn_progress",
-      "x": 24, "y": 18, "width": 24, "height": 16, "ticks_value": "cooking_time" },
+    { "type": "sprite", "sprite": "bei:recipe_arrow", "x": 26, "y": 17, "width": 22, "height": 16 },
+    { "type": "progress", "sprite": "bei:recipe_arrow_filled",
+      "x": 26, "y": 17, "width": 22, "height": 16, "ticks_value": "cooking_time" },
     { "type": "text", "text": "hello.category.experience", "value": "experience",
-      "x": 82, "y": 45, "align": "right" }
+      "format": "float", "hide_zero": true, "x": 82, "y": 0, "align": "right", "color": "#808080" }
   ]
 }
 ```
@@ -182,7 +183,7 @@ A category is one tab of the recipe screen. It lays out every recipe of its type
 | `recipe_types` | The recipe types it shows. |
 | `width`, `height` | The size of one recipe, in GUI pixels. |
 | `order` | Tabs sort by it, lowest first (default 0), then by id. |
-| `slot_frames` | Draw vanilla's 18x18 slot frame under each slot (default true). Turn it off when a texture already has them. |
+| `slot_frames` | Draw JEI's slot background under each slot (default true): `bei:slot`, or `bei:output_slot` for `big` ones. Turn it off when a texture already has them. |
 | `slots` | Where the recipe's items go. |
 | `widgets` | What is drawn besides the slots, in order, below the slots. |
 
@@ -194,8 +195,9 @@ A category is one tab of the recipe screen. It lays out every recipe of its type
 | `index` | The first input or output this slot shows (default 0). |
 | `x`, `y` | The top left corner of the 18x18 slot (the item sits 1 pixel in). |
 | `columns`, `rows` | A block of consecutive slots, starting at `index`. |
-| `grid` | `[width, height]`: a crafting grid. A shaped recipe is placed in it as vanilla places it in the crafting grid. |
-| `big` | A 26x26 result frame. |
+| `grid` | `[width, height]`: a crafting grid; every cell gets a background. A 3x3 grid places recipes as JEI does (a recipe one wide or high in the middle column or row, a shapeless one in the smallest square that holds it); other grids as vanilla's crafting grid. |
+| `big` | The 26x26 output background instead of the 18x18 one. |
+| `frame` | `true` or `false`: this slot's background whatever `slot_frames` says. |
 
 A slot with several items cycles through them once a second; Shift stops it. Drops carry a chance, an amount range and notes; these show in the slot's tooltip, and a range replaces the count. Inputs the player lacks get a red wash when the open menu can make the recipe.
 
@@ -206,10 +208,10 @@ A slot with several items cycles through them once a second; Shift stops it. Dro
 | `texture` | `texture`, `x`, `y`, `u`, `v`, `width`, `height`, `texture_width`/`texture_height` (default 256) | A part of a texture, as vanilla's `blit`. |
 | `sprite` | `sprite`, `x`, `y`, `width`, `height` | A GUI sprite. |
 | `progress` | `sprite`, `x`, `y`, `width`, `height`, `direction` (`right`/`up`/`left`/`down`), `ticks` or `ticks_value` | A sprite that fills over that many ticks, then starts over. |
-| `text` | `text`, `x`, `y`, `value`, `divide` (default 1), `align` (`left`/`center`/`right`), `color` (default `#404040`), `shadow` | A translated text; `%s` takes the recipe's value, divided by `divide`. Without the value the text is left out. |
+| `text` | `text`, `x`, `y`, `value`, `divide` (default 1), `format` (`plain`/`integer`/`float`), `hide_zero`, `align` (`left`/`center`/`right`), `color` (default `#404040`), `shadow` | A translated text; `%s` takes the recipe's value, divided by `divide`: up to two decimals, cut to a whole number, or always with a decimal (`1.0`, as Java writes floats). Without the value, or with `hide_zero` while it is zero or less, the text is left out. |
 | `graph` | `x`, `y`, `width`, `height`, `color` (default `#3FA0FF`) | The recipe's graph as columns, its range below; the tooltip names the y and value under the mouse. |
 | `entity` | `x`, `y`, `width`, `height` | The recipe's entity turning toward the mouse with its name beside it; only the name when the box is lower than 16 pixels. |
-| `shapeless` | `x`, `y`, `sprite` (default `bei:shapeless`) | A marker shown only for a crafting recipe without a shape. |
+| `shapeless` | `x`, `y` (default the top right corner), `sprite` (default `bei:icons/shapeless_icon_v2`) | JEI's 8x8 marker, shown only for a crafting recipe without a shape, with a tooltip. |
 
 Values that recipes carry:
 
@@ -243,4 +245,4 @@ The `melon:*` types are on while the "Ores, drops and trades" option is. They sh
 { "category": "hello:smelting", "items": ["furnace", "hello:kiln"] }
 ```
 
-The items show beside the category's tabs. Their uses list the category's recipes. Catalysts of all mods add up.
+The items show in a column left of the recipe window, as JEI's crafting stations. Their uses list the category's recipes. Catalysts of all mods add up.

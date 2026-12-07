@@ -1,227 +1,273 @@
-//! The recipes screen drawn as panel ops: the panel, tabs, title, page,
-//! arrows, catalysts and the page's recipes with their `+` buttons.
+//! The recipes screen drawn as panel ops, in the order of JEI's
+//! `RecipesGui.extractRenderState`: window, header, recipes, sort options,
+//! catalysts, tabs.
 
 use pumpkin_mod_client::panel::{ItemOp, Op, TextOp};
 use pumpkin_mod_client::panel_builder::rect;
 use pumpkin_mod_client::stack::ItemStack;
-use pumpkin_mod_client::types::Align;
+use pumpkin_mod_client::types::{self, Align};
 
+use super::buttons::{
+    ARROW_NEXT, ARROW_PREVIOUS, BOOKMARKS_FIRST, Buttons, CRAFTABLE_FIRST, Context, icon_button,
+    key_usage, left_click,
+};
 use super::category_view;
 use super::index::RecipeIndex;
-use super::screen::{ARROW, BUTTON, RecipesScreen, TAB};
-use super::transfer::{self, Transfer};
-use crate::categories::Categories;
-use crate::layouts::CraftingLayout;
-use crate::list::{Arrow, PAGE_BACK, PAGE_FORWARD};
-use crate::stacks::stack;
+use super::layout::{self, LINE, Rect, SIDE_SLOT, SMALL_BUTTON};
+use super::order::{self, Missing, Sort};
+use super::screen::{Mode, RecipesScreen};
+use crate::categories::{Categories, Category};
+use crate::stacks::{split_id, stack};
 use crate::text::Lang;
-use crate::ui::{BUTTON_HOVER, Panel, SLOT_HOVER};
-use crate::units::px;
+use crate::ui::{Panel, SLOT_HOVER};
 
-const TITLE: u32 = 0xFF40_4040;
+/// `GuiColor.PAGE_NAVIGATION_BACKGROUND`.
+const NAVIGATION: u32 = 0x3000_0000;
+/// `GuiColor.PAGE_NAVIGATION_TEXT` and `RECIPE_CATEGORY_TITLE_TEXT`.
+const WHITE: u32 = 0xFFFF_FFFF;
 
-/// What a recipe's `+` works with.
-pub struct TransferContext<'a> {
-    pub layout: Option<&'a CraftingLayout>,
-    pub container: u32,
-    /// The player's main inventory.
-    pub stock: &'a [ItemStack],
+/// What the screen is drawn from besides itself.
+pub struct Data<'a> {
+    pub index: &'a RecipeIndex,
+    pub categories: &'a Categories,
+    pub context: Context<'a>,
+    pub sort: Sort,
+    /// A namespace's mod name, for the tabs' tooltips.
+    pub mod_name: &'a dyn Fn(&str) -> Option<String>,
 }
 
-impl TransferContext<'_> {
-    /// The `+` of each recipe on the screen's page.
+impl Data<'_> {
+    /// The shown category.
     #[must_use]
-    pub fn decisions(&self, screen: &RecipesScreen, index: &RecipeIndex) -> Vec<Transfer> {
+    pub fn category(&self, screen: &RecipesScreen) -> Option<&Category> {
+        self.categories.get(screen.view.group().category)
+    }
+
+    /// Sorts the shown category's recipes unless they are (`LazyRecipeLayoutList`).
+    pub fn sort(&self, screen: &RecipesScreen) {
+        if screen.is_sorted() {
+            return;
+        }
+        let group = screen.view.group();
+        let makes = self.category(screen).is_some_and(|c| self.context.makes(c));
+        let bookmarked = |r: usize| {
+            self.index
+                .get(r)
+                .is_some_and(|r| self.context.buttons(r).bookmarked)
+        };
+        let missing = |r: usize| -> Missing { self.context.missing(self.index.get(r)?) };
+        let missing: Option<&dyn Fn(usize) -> Missing> = makes.then_some(&missing);
+        screen.set_order(order::sort(&group.recipes, self.sort, bookmarked, missing));
+    }
+
+    /// The buttons of the page's recipes, in page order.
+    #[must_use]
+    pub fn buttons(&self, screen: &RecipesScreen) -> Vec<Buttons> {
+        self.sort(screen);
         screen
             .shown()
             .into_iter()
-            .map(|(_, r)| {
-                index.get(r).map_or(Transfer::Never, |r| {
-                    Transfer::decide(r, self.layout, self.container)
-                })
-            })
+            .filter_map(|(_, r)| self.index.get(r))
+            .map(|r| self.context.buttons(r))
             .collect()
     }
 }
 
-/// A vanilla panel: light gray, a black outline with cut corners, white
-/// light on the top left and gray shade on the bottom right.
-pub fn panel(out: &mut Panel, [x, y, w, h]: [f32; 4]) {
-    out.fill(rect(x + 1.0, y, w - 2.0, h), 0xFF00_0000);
-    out.fill(rect(x, y + 1.0, w, h - 2.0), 0xFF00_0000);
-    out.fill(rect(x + 1.0, y + 1.0, w - 2.0, h - 2.0), 0xFFFF_FFFF);
-    out.fill(rect(x + 3.0, y + 3.0, w - 4.0, h - 4.0), 0xFF55_5555);
-    out.fill(rect(x + 3.0, y + 3.0, w - 6.0, h - 6.0), 0xFFC6_C6C6);
+/// The title as shown and its tooltip (`RecipeCategoryTitle`, with the
+/// hint `RecipesGui` adds unless every category shows).
+#[must_use]
+pub fn title(lang: &dyn Lang, screen: &RecipesScreen, category: &Category) -> (String, Vec<String>) {
+    let title = lang.tr(&category.title, &[]);
+    let mut tooltip = Vec::new();
+    if lang.width(&title) > screen.title()[2] {
+        tooltip.push(title.clone());
+    }
+    if screen.view.mode != Mode::All {
+        tooltip.push(key_usage(lang, "bei.tooltip.show_all_recipes", &left_click(lang)));
+    }
+    (title, tooltip)
 }
 
-fn centered(text: String, x: f32, y: f32) -> Op {
+fn text(text: String, [x, y, w, _]: Rect, shadow: bool) -> Op {
     Op::Text(TextOp {
         text,
         x,
         y,
-        color: TITLE,
-        shadow: false,
-        align: Align::Center,
-        max_width: None,
+        color: WHITE,
+        shadow,
+        align: Align::Left,
+        max_width: Some(w),
     })
 }
 
-fn item(stack: ItemStack, x: f32, y: f32) -> Op {
+fn icon(stack: ItemStack, (x, y): (f32, f32), tooltip: bool) -> Op {
     Op::Item(ItemOp {
         stack,
         x,
         y,
         decorations: false,
-        tooltip: true,
+        tooltip,
         extra: Vec::new(),
     })
 }
 
-/// Everything on the screen.
-pub fn draw(
-    b: &mut Panel,
-    id: u32,
-    lang: &dyn Lang,
-    screen: &RecipesScreen,
-    index: &RecipeIndex,
-    categories: &Categories,
-    transfer: &TransferContext,
-) {
-    draw_tabs(b, lang, screen, categories);
-    let group = screen.view.group();
-    let Some(category) = categories.get(group.category) else {
+/// `MathUtil.centerTextArea`: where `width` wide text sits centred in `area`.
+fn centred(lang: &dyn Lang, line: &str, [x, y, w, h]: Rect) -> Rect {
+    let width = lang.width(line).min(w);
+    [
+        x + layout::div(w - width, 2.0),
+        y + layout::div(h - LINE, 2.0),
+        width,
+        LINE,
+    ]
+}
+
+/// A layout rect as the panel takes it.
+const fn area([x, y, w, h]: Rect) -> types::Rect {
+    rect(x, y, w, h)
+}
+
+/// The darkened bar between two navigation buttons.
+fn bar(out: &mut Panel, [back, forward]: [Rect; 2]) {
+    let left = back[0] + back[2];
+    out.fill(rect(left, back[1], forward[0] - left, back[3]), NAVIGATION);
+}
+
+/// Everything on the screen; clicks come as `id`.
+pub fn draw(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, data: &Data) {
+    let Some(category) = data.category(screen) else {
         return;
     };
-    let [x, y, w, _] = screen.rect;
-    let middle = x + w / 2.0;
-    b.op(centered(lang.tr(&category.title, &[]), middle, y + 8.0));
-    b.op(centered(
-        format!("{}/{}", screen.view.page + 1, screen.pages()),
-        middle,
-        y + 25.0,
-    ));
-    for (at, arrow, _) in screen.arrows() {
-        let sprite = if arrow == Arrow::Back {
-            PAGE_BACK
-        } else {
-            PAGE_FORWARD
-        };
-        b.sprite(sprite, rect(at.0, at.1, ARROW.0, ARROW.1));
-        b.region(
-            id,
-            rect(at.0, at.1, ARROW.0, ARROW.1),
-            true,
-            Some(BUTTON_HOVER),
-        );
-    }
-    if !category.catalysts.is_empty() {
-        let (cx, cy) = screen.catalyst_at(0);
-        panel(
-            b,
-            [
-                cx - 3.0,
-                cy - 3.0,
-                24.0,
-                18.0 * px(category.catalysts.len()) + 6.0,
-            ],
-        );
-        for (i, catalyst) in category.catalysts.iter().enumerate() {
-            let (sx, sy) = screen.catalyst_at(i);
-            b.op(item(stack(catalyst, 1), sx + 1.0, sy + 1.0));
-            b.region(
-                id,
-                rect(sx + 1.0, sy + 1.0, 16.0, 16.0),
-                true,
-                Some(SLOT_HOVER),
-            );
-        }
-    }
-    let decisions = transfer.decisions(screen, index);
-    for ((i, r), decision) in screen.shown().into_iter().zip(&decisions) {
-        let Some(recipe) = index.get(r) else {
+    b.sprite("bei:gui_background_v2", area(screen.rect));
+    header(b, id, lang, screen, category);
+    let recipe = screen.recipe_box();
+    let (bw, bh) = recipe.bordered();
+    let buttons = data.buttons(screen);
+    for ((i, r), buttons) in screen.shown().into_iter().zip(&buttons) {
+        let Some(found) = data.index.get(r) else {
             continue;
         };
-        let missing = if decision.shown() {
-            transfer::missing(recipe, transfer.stock)
-        } else {
-            Vec::new()
-        };
-        category_view::draw(b, id, lang, category, recipe, screen.recipe_at(i), &missing);
-        draw_button(
-            b,
-            id,
-            lang,
-            screen.button_at(i),
-            decision,
-            !missing.is_empty(),
+        let (ox, oy) = screen.recipe_at(i);
+        let border = layout::RECIPE_BORDER;
+        b.sprite(
+            "bei:single_recipe_background_v2",
+            rect(ox - border, oy - border, bw, bh),
+        );
+        // JEI marks missing inputs only while the `+` is hovered; without
+        // hover-dependent ops they stay marked.
+        category_view::draw(b, id, lang, category, found, (ox, oy), &buttons.missing);
+        buttons.draw(b, id, lang, recipe, (ox, oy));
+    }
+    options(b, id, lang, screen, data.sort);
+    catalysts(b, id, screen, category);
+    tabs(b, id, lang, screen, data);
+}
+
+/// The category and page bars with their arrows (`RecipesGui.updateNavigation`).
+fn header(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, category: &Category) {
+    let [category_back, category_forward, page_back, page_forward] = screen.arrows();
+    bar(b, [category_back, category_forward]);
+    bar(b, [page_back, page_forward]);
+    let (title, tooltip) = title(lang, screen, category);
+    let at = screen.title_text(lang.width(&title));
+    b.op(text(title, at, true));
+    if !tooltip.is_empty() {
+        b.tooltip(area(at), tooltip);
+        b.region(id, area(at), true, None);
+    }
+    let page = format!("{}/{}", screen.page() + 1, screen.pages());
+    let pages = [
+        page_back[0],
+        page_back[1],
+        page_forward[0] + page_forward[2] - page_back[0],
+        SMALL_BUTTON,
+    ];
+    b.op(text(page.clone(), centred(lang, &page, pages), true));
+    let categories = screen.has_categories();
+    let pages = screen.has_pages();
+    for (at, arrow, active) in [
+        (category_forward, ARROW_NEXT, categories),
+        (category_back, ARROW_PREVIOUS, categories),
+        (page_forward, ARROW_NEXT, pages),
+        (page_back, ARROW_PREVIOUS, pages),
+    ] {
+        icon_button(b, id, at, arrow, active, false);
+    }
+}
+
+/// `RecipeOptionButtons`: a tab left of the window's bottom with the sort toggles.
+fn options(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, sort: Sort) {
+    b.sprite("bei:recipe_options_tab_v2", area(screen.options()));
+    for (i, (icon, key)) in [
+        (BOOKMARKS_FIRST, "bei.tooltip.recipe.sort.bookmarks.first"),
+        (CRAFTABLE_FIRST, "bei.tooltip.recipe.sort.craftable.first"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = layout::option(screen.options(), i);
+        let on = sort.get(i);
+        icon_button(b, id, at, icon, true, on);
+        let state = if on { "enabled" } else { "disabled" };
+        b.tooltip(
+            area(at),
+            vec![lang.tr(&format!("{key}.{state}"), &[])],
         );
     }
 }
 
-/// The tabs behind the panel, the selected one in front (`RecipeBookTabButton`).
-fn draw_tabs(b: &mut Panel, lang: &dyn Lang, screen: &RecipesScreen, categories: &Categories) {
-    let tabs = screen.tabs_shown();
-    let selected = screen.view.category;
-    for i in (0..tabs).filter(|&i| i != selected) {
-        let (tx, ty) = screen.tab_at(i);
-        b.sprite("minecraft:recipe_book/tab", rect(tx, ty, TAB.0, TAB.1));
-    }
-    panel(b, screen.rect);
-    for (i, group) in screen.view.groups.iter().enumerate().take(tabs) {
-        let (tx, ty) = screen.tab_at(i);
-        let offset = if i == selected {
-            b.sprite(
-                "minecraft:recipe_book/tab_selected",
-                rect(tx - 2.0, ty, TAB.0, TAB.1),
-            );
-            -2.0
-        } else {
-            0.0
-        };
-        if let Some(category) = categories.get(group.category) {
-            b.op(Op::Item(ItemOp {
-                stack: stack(&category.icon, 1),
-                x: tx + 9.0 + offset,
-                y: ty + 5.0,
-                decorations: false,
-                tooltip: false,
-                extra: Vec::new(),
-            }));
-            b.tooltip(
-                rect(tx, ty, TAB.0 - 5.0, TAB.1),
-                vec![lang.tr(&category.title, &[])],
-            );
-        }
+/// `CraftingStations`: the catalysts in a tab left of the window's top.
+fn catalysts(b: &mut Panel, id: u32, screen: &RecipesScreen, category: &Category) {
+    let Some((tab, per_column)) = screen.catalysts(category.catalysts.len()) else {
+        return;
+    };
+    b.sprite("bei:catalyst_tab_v2", area(tab));
+    for (i, catalyst) in category.catalysts.iter().enumerate() {
+        let (sx, sy) = layout::catalyst(tab, per_column, i);
+        b.sprite(
+            "bei:recipe_catalyst_slot_background_v2",
+            rect(sx - 1.0, sy - 1.0, SIDE_SLOT + 2.0, SIDE_SLOT + 2.0),
+        );
+        b.op(icon(stack(catalyst, 1), (sx, sy), true));
+        b.region(id, rect(sx, sy, SIDE_SLOT, SIDE_SLOT), true, Some(SLOT_HOVER));
     }
 }
 
-/// The `+`: red with something missing, dark when only the ghost can show.
-fn draw_button(
-    b: &mut Panel,
-    id: u32,
-    lang: &dyn Lang,
-    (bx, by): (f32, f32),
-    decision: &Transfer,
-    missing: bool,
-) {
-    let (key, fill) = match decision {
-        Transfer::Place { .. } if missing => ("bei.tooltip.transfer.missing", 0xFFAA_3333),
-        Transfer::Place { .. } => ("bei.tooltip.transfer", 0xFF8B_8B8B),
-        Transfer::Ghost { .. } => ("bei.tooltip.transfer.ghost", 0xFF60_6060),
-        Transfer::NotHere | Transfer::Never => return,
-    };
-    let at = rect(bx, by, BUTTON, BUTTON);
-    b.fill(at, 0xFF00_0000);
-    b.fill(rect(bx + 1.0, by + 1.0, BUTTON - 2.0, BUTTON - 2.0), fill);
-    b.op(Op::Text(TextOp {
-        text: "+".to_owned(),
-        x: bx + BUTTON / 2.0,
-        y: by + 2.0,
-        color: 0xFFFF_FFFF,
-        shadow: false,
-        align: Align::Center,
-        max_width: None,
-    }));
-    b.tooltip(at, vec![lang.tr(key, &[])]);
-    b.region(id, at, true, Some(BUTTON_HOVER));
+/// `RecipeGuiTabs`: a tab per category above the window, paged when they don't fit.
+fn tabs(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, data: &Data) {
+    for group in screen.tabs_shown() {
+        let (Some(tab), Some(category)) = (
+            screen.tab_rect(group),
+            data.categories.get(screen.view.groups[group].category),
+        ) else {
+            continue;
+        };
+        let sprite = if group == screen.view.category {
+            "bei:tab_selected"
+        } else {
+            "bei:tab_unselected"
+        };
+        b.sprite(sprite, area(tab));
+        let inset = (layout::TAB - SIDE_SLOT) / 2.0;
+        b.op(icon(stack(&category.icon, 1), (tab[0] + inset, tab[1] + inset), false));
+        let mut tooltip = vec![lang.tr(&category.title, &[])];
+        // JEI names the mod of the recipe type.
+        let kind = category.recipe_types.first().unwrap_or(&category.id);
+        let (namespace, _) = split_id(kind);
+        tooltip.extend((data.mod_name)(namespace).map(|m| format!("§9§o{m}")));
+        b.tooltip(area(tab), tooltip);
+        b.region(id, area(tab), true, None);
+    }
+    if screen.tabs.pages <= 1 {
+        return;
+    }
+    let [back, forward] = screen.tabs.arrows();
+    bar(b, [back, forward]);
+    let page = format!("{}/{}", screen.tab_page + 1, screen.tabs.pages);
+    let at = centred(lang, &page, screen.tabs.navigation);
+    if at[2] <= screen.tabs.navigation[2] - back[2] - forward[2] {
+        b.op(text(page, at, false));
+    }
+    icon_button(b, id, forward, ARROW_NEXT, true, false);
+    icon_button(b, id, back, ARROW_PREVIOUS, true, false);
 }

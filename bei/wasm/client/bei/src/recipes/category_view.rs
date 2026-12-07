@@ -1,22 +1,19 @@
 //! One recipe drawn as its category lays it out: the widgets, then the
 //! slots (`IRecipeCategory.draw` as data), as panel ops.
 
-use pumpkin_mod_client::panel::{CycleOp, EntityOp, ItemOp, Op, ProgressOp, TextOp, TextureOp};
+use pumpkin_mod_client::panel::{CycleOp, ItemOp, Op, TextOp};
 use pumpkin_mod_client::panel_builder::rect;
 use pumpkin_mod_client::types;
 
 use super::{Recipe, Slot};
-use crate::categories::{Align, Category, Direction, Role, Widget};
-use crate::graph;
-use crate::layouts::place_in_grid;
-use crate::stacks::split_id;
-use crate::text::{Lang, amount, color, number, percent};
+use crate::categories::{Category, Role};
+use crate::layouts::{crafting_index, place_in_grid, shapeless_size};
+use crate::text::{Lang, amount, percent};
 use crate::ui::{Panel, SLOT_HOVER};
-use crate::units::{count, px, signed};
+use crate::units::px;
 
 /// Over inputs the player lacks.
 const MISSING: u32 = 0x66FF_0000;
-const DARK: u32 = 0xFF40_4040;
 
 /// A slot of the recipe, placed relative to the category's corner.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -45,9 +42,7 @@ pub fn place(category: &Category, recipe: &Recipe) -> Vec<Placed> {
             index: i,
         };
         if let Some([gw, gh]) = spec.grid {
-            let shape = recipe.shape.unwrap_or((gw, gh));
-            let entries = count_.saturating_sub(spec.index).min(shape.0 * shape.1);
-            for (i, cell) in place_in_grid((gw, gh), shape, entries)
+            for (i, cell) in grid_cells((gw, gh), recipe, count_.saturating_sub(spec.index))
                 .into_iter()
                 .enumerate()
             {
@@ -63,6 +58,21 @@ pub fn place(category: &Category, recipe: &Recipe) -> Vec<Placed> {
         }
     }
     out
+}
+
+/// The cells of a `grid` the recipe's `inputs` go to: JEI's
+/// `CraftingGridHelper` for 3x3, vanilla's placement for other grids.
+fn grid_cells(grid: (usize, usize), recipe: &Recipe, inputs: usize) -> Vec<usize> {
+    if grid == (3, 3) {
+        let side = shapeless_size(inputs);
+        let shape = recipe.shape.unwrap_or((side, side));
+        return (0..inputs.min(shape.0 * shape.1))
+            .map(|i| crafting_index(i, shape))
+            .take_while(|&cell| cell < 9)
+            .collect();
+    }
+    let shape = recipe.shape.unwrap_or(grid);
+    place_in_grid(grid, shape, inputs.min(shape.0 * shape.1))
 }
 
 /// The slot `placed` points at.
@@ -99,13 +109,11 @@ pub fn draw(
     missing: &[usize],
 ) {
     for widget in &category.widgets {
-        draw_widget(b, lang, widget, recipe, (ox, oy));
+        widgets::draw_widget(b, lang, widget, recipe, (ox, oy), category.width);
     }
+    slot_backgrounds(b, category, recipe, (ox, oy));
     for placed in place(category, recipe) {
         let (x, y) = (ox + placed.x, oy + placed.y);
-        if category.slot_frames {
-            slot_frame(b, (x, y), placed.big);
-        }
         let Some(slot) = slot(recipe, &placed) else {
             continue;
         };
@@ -165,232 +173,35 @@ fn text(text: String, x: f32, y: f32, color: u32, shadow: bool, align: types::Al
     })
 }
 
-/// A vanilla slot frame: dark top and left, white bottom and right.
-fn slot_frame(b: &mut Panel, (x, y): (f32, f32), big: bool) {
-    let (x, y, size) = if big {
-        (x - 5.0, y - 5.0, 26.0)
-    } else {
-        (x - 1.0, y - 1.0, 18.0)
-    };
-    b.fill(rect(x, y, size, size), 0xFF8B_8B8B);
-    b.fill(rect(x, y, size - 1.0, 1.0), 0xFF37_3737);
-    b.fill(rect(x, y, 1.0, size - 1.0), 0xFF37_3737);
-    b.fill(rect(x + 1.0, y + size - 1.0, size - 1.0, 1.0), 0xFFFF_FFFF);
-    b.fill(rect(x + size - 1.0, y + 1.0, 1.0, size - 1.0), 0xFFFF_FFFF);
-}
-
-const fn align(align: Align) -> types::Align {
-    match align {
-        Align::Left => types::Align::Left,
-        Align::Center => types::Align::Center,
-        Align::Right => types::Align::Right,
-    }
-}
-
-const fn direction(direction: Direction) -> types::Direction {
-    match direction {
-        Direction::Right => types::Direction::Right,
-        Direction::Up => types::Direction::Up,
-        Direction::Left => types::Direction::Left,
-        Direction::Down => types::Direction::Down,
-    }
-}
-
-fn draw_widget(
-    b: &mut Panel,
-    lang: &dyn Lang,
-    widget: &Widget,
-    recipe: &Recipe,
-    (ox, oy): (f32, f32),
-) {
-    match widget {
-        Widget::Texture {
-            texture,
-            x,
-            y,
-            u,
-            v,
-            width,
-            height,
-            texture_width,
-            texture_height,
-        } => {
-            b.op(Op::Texture(TextureOp {
-                texture: texture.clone(),
-                rect: rect(ox + x, oy + y, *width, *height),
-                uv: rect(*u, *v, *width, *height),
-                texture_width: *texture_width,
-                texture_height: *texture_height,
-            }));
+/// `setStandardSlotBackground` and `setOutputSlotBackground`: every cell of
+/// a grid, the filled slots of other blocks.
+fn slot_backgrounds(b: &mut Panel, category: &Category, recipe: &Recipe, (ox, oy): (f32, f32)) {
+    for spec in &category.slots {
+        if !spec.frame.unwrap_or(category.slot_frames) {
+            continue;
         }
-        Widget::Sprite {
-            sprite,
-            x,
-            y,
-            width,
-            height,
-        } => {
-            b.sprite(sprite, rect(ox + x, oy + y, *width, *height));
-        }
-        Widget::Progress {
-            sprite,
-            x,
-            y,
-            width,
-            height,
-            direction: dir,
-            ticks,
-            ticks_value,
-        } => {
-            let total = ticks_value
-                .as_deref()
-                .and_then(|name| recipe.value(name))
-                .or(*ticks)
-                .unwrap_or(200.0);
-            b.op(Op::Progress(ProgressOp {
-                sprite: sprite.clone(),
-                rect: rect(ox + x, oy + y, *width, *height),
-                direction: direction(*dir),
-                ticks: u32::try_from(count(total).max(1)).unwrap_or(u32::MAX),
-            }));
-        }
-        Widget::Text {
-            text: key,
-            x,
-            y,
-            value,
-            divide,
-            align: al,
-            color: hex,
-            shadow,
-        } => {
-            let shown = match value.as_deref() {
-                Some(name) => {
-                    let Some(value) = recipe.value(name) else {
-                        return;
-                    };
-                    lang.tr(key, &[number(value / divide.max(f32::EPSILON))])
-                }
-                None => lang.tr(key, &[]),
+        let (columns, cells) = if let Some([gw, gh]) = spec.grid {
+            (gw.max(1), gw * gh)
+        } else {
+            let len = match spec.role {
+                Role::Input => recipe.inputs.len(),
+                Role::Output => recipe.outputs.len(),
             };
-            b.op(text(shown, ox + x, oy + y, color(hex), *shadow, align(*al)));
-        }
-        Widget::Graph {
-            x,
-            y,
-            width,
-            height,
-            color: hex,
-        } => draw_graph(
-            b,
-            lang,
-            recipe,
-            [ox + x, oy + y, *width, *height],
-            color(hex),
-        ),
-        Widget::Entity {
-            x,
-            y,
-            width,
-            height,
-        } => draw_entity(b, lang, recipe, [ox + x, oy + y, *width, *height]),
-        Widget::Shapeless { x, y, sprite } => {
-            if recipe.shapeless() {
-                let at = rect(ox + x, oy + y, 18.0, 15.0);
-                b.sprite(sprite, at);
-                b.tooltip(at, vec![lang.tr("bei.tooltip.shapeless", &[])]);
+            let columns = spec.columns.max(1);
+            (columns, len.saturating_sub(spec.index).min(columns * spec.rows.max(1)))
+        };
+        for i in 0..cells {
+            let x = ox + spec.x + px(i % columns) * 18.0;
+            let y = oy + spec.y + px(i / columns) * 18.0;
+            if spec.big {
+                b.sprite("bei:output_slot", rect(x - 5.0, y - 5.0, 26.0, 26.0));
+            } else {
+                b.sprite("bei:slot", rect(x - 1.0, y - 1.0, 18.0, 18.0));
             }
         }
     }
 }
 
-/// The recipe's graph as columns, its range below, a tooltip per height.
-fn draw_graph(
-    out: &mut Panel,
-    lang: &dyn Lang,
-    recipe: &Recipe,
-    [x, y, w, h]: [f32; 4],
-    color: u32,
-) {
-    let Some(graph) = &recipe.graph else {
-        return;
-    };
-    out.fill(rect(x, y + h, w, 1.0), DARK);
-    out.fill(rect(x - 1.0, y, 1.0, h + 1.0), DARK);
-    for column in graph::columns(&graph.values, w, h) {
-        out.fill(
-            rect(x + column.x, y + h - column.height, 1.0, column.height),
-            color,
-        );
-    }
-    let last = graph.start + signed(graph.values.len()) - 1;
-    out.op(text(
-        graph.start.to_string(),
-        x,
-        y + h + 2.0,
-        DARK,
-        false,
-        types::Align::Left,
-    ));
-    out.op(text(
-        last.to_string(),
-        x + w,
-        y + h + 2.0,
-        DARK,
-        false,
-        types::Align::Right,
-    ));
-    for span in graph::spans(&graph.values, w) {
-        let level = graph.start + signed(span.step);
-        let line = lang.tr(
-            "bei.tooltip.graph",
-            &[level.to_string(), number(graph.values[span.step])],
-        );
-        out.tooltip(
-            rect(x + px(span.from), y, px(span.to - span.from), h),
-            vec![line],
-        );
-    }
-}
-
-/// The entity turning in a square on the left with its name beside it;
-/// only the name when the box is too low for a model.
-fn draw_entity(out: &mut Panel, lang: &dyn Lang, recipe: &Recipe, [x, y, w, h]: [f32; 4]) {
-    let Some(entity) = &recipe.entity else {
-        return;
-    };
-    let key = recipe.entity_name.clone().unwrap_or_else(|| {
-        let (namespace, path) = split_id(entity);
-        format!("entity.{namespace}.{path}")
-    });
-    let name = lang.tr(&key, &[]);
-    let middle = y + h / 2.0 - 4.0;
-    if h >= 16.0 {
-        out.op(Op::Entity(EntityOp {
-            entity: entity.clone(),
-            rect: rect(x, y, h, h),
-        }));
-        out.op(Op::Text(TextOp {
-            text: name,
-            x: x + h + 4.0,
-            y: middle,
-            color: DARK,
-            shadow: false,
-            align: types::Align::Left,
-            max_width: Some(w - h - 4.0),
-        }));
-    } else {
-        out.op(Op::Text(TextOp {
-            text: name,
-            x: x + w / 2.0,
-            y: middle,
-            color: DARK,
-            shadow: false,
-            align: types::Align::Center,
-            max_width: Some(w),
-        }));
-    }
-}
-
 #[cfg(test)]
 mod tests;
+mod widgets;

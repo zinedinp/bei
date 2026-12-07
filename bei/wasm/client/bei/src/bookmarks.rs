@@ -25,7 +25,8 @@ impl Bookmarks {
         self.stacks.iter().position(|s| same(s, stack))
     }
 
-    /// Adds one of `stack` at the front, or removes it when bookmarked already.
+    /// Adds one of `stack` at the end (JEI's `BookmarkAddPosition.END`), or
+    /// removes it when bookmarked already.
     ///
     /// # Errors
     /// When the file can't be written; the change stays in memory.
@@ -35,7 +36,7 @@ impl Bookmarks {
         } else {
             let mut one = stack.clone();
             one.count = 1;
-            self.stacks.insert(0, one);
+            self.stacks.push(one);
         }
         self.save()
     }
@@ -75,15 +76,15 @@ mod tests {
         potion.components = vec![1, 2, 3];
         marks.toggle(&potion)?;
         marks.toggle(&stack("dirt", 1))?;
-        assert_eq!(marks.stacks[0].id, "minecraft:dirt");
-        assert_eq!(marks.stacks[2].count, 1);
-        marks.move_to(0, 2)?;
         assert_eq!(marks.stacks[2].id, "minecraft:dirt");
+        assert_eq!(marks.stacks[0].count, 1);
+        marks.move_to(2, 0)?;
+        assert_eq!(marks.stacks[0].id, "minecraft:dirt");
         marks.toggle(&stack("stone", 1))?;
         let again = Bookmarks::load(path);
         assert_eq!(again.stacks.len(), 2);
-        assert!(same(&again.stacks[0], &potion), "components are kept");
-        assert_eq!(again.stacks[1].id, "minecraft:dirt");
+        assert_eq!(again.stacks[0].id, "minecraft:dirt");
+        assert!(same(&again.stacks[1], &potion), "components are kept");
         let _ = std::fs::remove_dir_all(dir);
         Ok(())
     }
