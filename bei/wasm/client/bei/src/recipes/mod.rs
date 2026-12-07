@@ -1,18 +1,24 @@
 //! Recipes as the recipe screen shows them: the client's recipe registry,
-//! and with the resource categories ores, drops and trades.
+//! fuels, compostables, anvil and grindstone uses, and with the resource
+//! categories ores, drops and trades.
 
+pub mod brewing;
 pub mod buttons;
 pub mod category_view;
 pub mod index;
+pub mod key;
 pub mod layout;
 pub mod order;
 pub mod resources;
 pub mod screen;
 pub mod screen_view;
 pub mod transfer;
+pub mod uses;
 
 use pumpkin_mod_client::registry;
 use pumpkin_mod_client::stack::ItemStack;
+
+pub use key::RecipeKey;
 
 pub const CRAFTING: &str = "minecraft:crafting";
 

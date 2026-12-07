@@ -6,74 +6,37 @@ use pumpkin_mod_client::panel_builder::rect;
 use pumpkin_mod_client::stack::ItemStack;
 
 use super::Recipe;
-use super::layout::{Rect, RecipeBox};
+use super::layout::{RecipeBox, Rect};
 use super::order::Missing;
 use super::transfer::{self, Transfer};
+use crate::bookmarks::{Bookmarks, RecipeMark};
 use crate::categories::Category;
 use crate::layouts::CraftingLayout;
-use crate::stacks::same;
+use crate::list::Area;
+use crate::list::button::{self, BOOKMARK, Icon, Look, TRANSFER};
 use crate::text::Lang;
-use crate::ui::{BUTTON_HOVER, Panel};
-
-/// A sprite drawn at its size.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Icon {
-    pub sprite: &'static str,
-    pub width: f32,
-    pub height: f32,
-}
-
-const fn icon(sprite: &'static str, width: f32, height: f32) -> Icon {
-    Icon {
-        sprite,
-        width,
-        height,
-    }
-}
-
-/// `Textures`: the icons JEI's buttons show.
-pub const ARROW_NEXT: Icon = icon("bei:icons/arrow_next_v2", 9.0, 7.0);
-pub const ARROW_PREVIOUS: Icon = icon("bei:icons/arrow_previous_v2", 9.0, 7.0);
-pub const TRANSFER: Icon = icon("bei:icons/recipe_transfer", 7.0, 7.0);
-pub const BOOKMARK: Icon = icon("bei:icons/recipe_bookmark", 9.0, 9.0);
-pub const BOOKMARKS_FIRST: Icon = icon("bei:icons/bookmarks_first", 16.0, 16.0);
-pub const CRAFTABLE_FIRST: Icon = icon("bei:icons/craftable_first", 16.0, 16.0);
+use crate::ui::Panel;
 
 /// `GuiColor.BOOKMARKED_RECIPE_OVERLAY`.
 const BOOKMARKED: u32 = 0x1100_FF00;
 
-/// `InternalIconButton`: the background for the state (`Textures.getButtonBackground`)
-/// and the icon centred, half a pixel lower right while pressed. Under the mouse an
-/// active button lightens: the host can't swap to `button_highlight_v2` on hover.
+/// `InternalIconButton` over `rect` as region `id`: inactive, enabled or
+/// pressed, lit under the mouse while active.
 pub fn icon_button(
     out: &mut Panel,
-    region: u32,
+    id: u32,
     [x, y, w, h]: Rect,
     icon: Icon,
     active: bool,
     pressed: bool,
 ) {
-    let background = if pressed {
-        "bei:button_pressed_v2"
-    } else if active {
-        "bei:button_enabled_v2"
-    } else {
-        "bei:button_disabled_v2"
-    };
-    out.sprite(background, rect(x, y, w, h));
-    let shift = if pressed { 0.5 } else { 0.0 };
-    out.sprite(
-        icon.sprite,
-        rect(
-            x + (w - icon.width) / 2.0 + shift,
-            y + (h - icon.height) / 2.0 + shift,
-            icon.width,
-            icon.height,
-        ),
+    button::draw(
+        out,
+        id,
+        Area::new(x, y, w, h),
+        Look::of(active, pressed),
+        icon,
     );
-    if active {
-        out.region(region, rect(x, y, w, h), true, Some(BUTTON_HOVER));
-    }
 }
 
 /// `JeiTooltip.createKeyUsageComponent`: grey italics with the key in bold.
@@ -94,7 +57,7 @@ pub struct Context<'a> {
     pub container: u32,
     /// What the player has for recipes.
     pub stock: &'a [ItemStack],
-    pub marks: &'a [ItemStack],
+    pub marks: &'a Bookmarks,
     /// Bookmarks are on: recipes get a bookmark button.
     pub bookmarks: bool,
 }
@@ -112,8 +75,8 @@ pub struct Buttons {
     pub transfer: Transfer,
     /// The inputs the player lacks, for a recipe the menu takes.
     pub missing: Vec<usize>,
-    /// What the bookmark button bookmarks: the first output.
-    pub output: Option<ItemStack>,
+    /// What the bookmark button bookmarks: the recipe.
+    pub mark: Option<RecipeMark>,
     pub bookmarked: bool,
 }
 
@@ -127,21 +90,20 @@ impl Context<'_> {
             }
             _ => Vec::new(),
         };
-        let output = recipe
-            .outputs
-            .iter()
-            .find_map(|s| s.stacks.first())
-            .filter(|_| self.bookmarks)
-            .cloned();
-        let bookmarked = output
-            .as_ref()
-            .is_some_and(|o| self.marks.iter().any(|m| same(m, o)));
+        let mark = self.bookmarks.then(|| RecipeMark::of(recipe)).flatten();
+        let bookmarked = mark.is_some() && self.bookmarked(recipe);
         Buttons {
             transfer,
             missing,
-            output,
+            mark,
             bookmarked,
         }
+    }
+
+    /// The recipe is bookmarked while bookmarks are on.
+    #[must_use]
+    pub fn bookmarked(&self, recipe: &Recipe) -> bool {
+        self.bookmarks && self.marks.has_recipe(recipe)
     }
 
     /// The open menu takes the category's recipes (`hasRecipeTransferHandler`).
@@ -154,14 +116,10 @@ impl Context<'_> {
     /// `getMissingCountHint` with the inputs, for sorting.
     #[must_use]
     pub fn missing(&self, recipe: &Recipe) -> Missing {
-        let buttons = self.buttons(recipe);
-        matches!(
-            buttons.transfer,
-            Transfer::Place { .. } | Transfer::Ghost { .. }
-        )
-        .then(|| {
+        let transfer = Transfer::decide(recipe, self.layout, self.container);
+        matches!(transfer, Transfer::Place { .. } | Transfer::Ghost { .. }).then(|| {
             let inputs = recipe.inputs.iter().filter(|s| !s.is_empty()).count();
-            (buttons.missing.len(), inputs)
+            (transfer::missing(recipe, self.stock).len(), inputs)
         })
     }
 }
@@ -174,7 +132,7 @@ impl Buttons {
         if self.transfer.shown() {
             out.push(Kind::Transfer);
         }
-        if self.output.is_some() {
+        if self.mark.is_some() {
             out.push(Kind::Bookmark);
         }
         out
@@ -199,21 +157,26 @@ impl Buttons {
         Some([ox + left, oy + top, width, height])
     }
 
-    /// Draws the buttons of a recipe `recipe` at `origin`.
+    /// Draws the buttons of a recipe `recipe` at `origin`: the `+` as region
+    /// `plus`, the bookmark as a new part of `group`; `held` shows pressed.
     pub fn draw(
         &self,
         out: &mut Panel,
-        region: u32,
+        (group, plus): (u32, u32),
         lang: &dyn Lang,
-        recipe: RecipeBox,
-        origin: (f32, f32),
+        (recipe, origin): (RecipeBox, (f32, f32)),
+        held: Option<Kind>,
     ) {
         if let Some(at) = self.rect(Kind::Transfer, recipe, origin) {
-            icon_button(out, region, at, TRANSFER, self.can_transfer(), false);
+            let active = self.can_transfer();
+            let pressed = active && held == Some(Kind::Transfer);
+            icon_button(out, plus, at, TRANSFER, active, pressed);
             out.tooltip(rect(at[0], at[1], at[2], at[3]), self.transfer_lines(lang));
         }
         if let Some(at) = self.rect(Kind::Bookmark, recipe, origin) {
-            icon_button(out, region, at, BOOKMARK, true, self.bookmarked);
+            let pressed = self.bookmarked || held == Some(Kind::Bookmark);
+            let id = out.part(group);
+            icon_button(out, id, at, BOOKMARK, true, pressed);
             let r = rect(at[0], at[1], at[2], at[3]);
             if self.bookmarked {
                 out.fill(r, BOOKMARKED);

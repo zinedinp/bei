@@ -4,22 +4,23 @@
 use std::path::Path;
 
 use pumpkin_mod_client::catalog::Entry;
-use pumpkin_mod_client::events::{Modifiers, MouseButton};
 use pumpkin_mod_client::menu::MenuInfo;
 use pumpkin_mod_client::stack::ItemStack;
 
 use crate::bookmarks::Bookmarks;
+use crate::bookmarks::history::Lookups;
 use crate::categories::Categories;
 use crate::edit_mode::Hidden;
 use crate::layouts::{CraftingLayout, Layouts};
 use crate::list::toggles::Toggles;
-use crate::list::{Area, Arrow, ItemGrid, Side, layout};
+use crate::list::{Area, ItemGrid, Side, layout};
 use crate::recipes::index::RecipeIndex;
-use crate::recipes::order::Sort;
 use crate::recipes::screen::RecipesScreen;
 use crate::search::Query;
 use crate::search::history::History;
 use crate::settings::{CheatMode, SearchModes, Settings};
+
+pub use super::press::{Grid, Press};
 
 /// Search text when nothing matches (`SEARCH_FIELD_ERROR_TEXT`).
 pub const NOTHING_FOUND: u32 = 0xFFFF_0000;
@@ -28,35 +29,6 @@ pub const FOUND: u32 = 0xFFFF_FFFF;
 
 /// What the list was filtered for: query, modes, hidden revision, edit mode, catalog revision.
 type FoundFor = (String, SearchModes, u64, bool, u64);
-
-/// What a mouse press started; it acts on release over the same thing
-/// (JEI's `InputAction.within`, `IconButton.ButtonPress`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Press {
-    /// A page button of the list or, with `marks`, of the bookmarks.
-    Arrow {
-        marks: bool,
-        arrow: Arrow,
-    },
-    /// A list stack.
-    Stack {
-        index: usize,
-        button: MouseButton,
-        modifiers: Modifiers,
-    },
-    /// A bookmark, pressed at `at`: a drag moves it, a click acts as on the list.
-    Bookmark {
-        index: usize,
-        at: (f32, f32),
-        button: MouseButton,
-        modifiers: Modifiers,
-    },
-    Config {
-        button: MouseButton,
-        modifiers: Modifiers,
-    },
-    BookmarkButton,
-}
 
 pub struct Bei {
     pub settings: Settings,
@@ -78,30 +50,35 @@ pub struct Bei {
     pub list: ItemGrid,
     pub marks_grid: ItemGrid,
     pub marks: Bookmarks,
+    pub lookups: Lookups,
+    pub lookups_grid: ItemGrid,
     pub hidden: Hidden,
     pub index: RecipeIndex,
     pub categories: Categories,
     pub layouts: Layouts,
     pub screen: Option<RecipesScreen>,
-    /// The recipe screen's sort options, for the session.
-    pub recipe_sort: Sort,
     pub menu: Option<MenuInfo>,
+    /// The key vanilla's inventory is bound to (`key.inventory`).
+    pub inventory_key: String,
     /// The open menu's crafting layout.
     pub layout: Option<CraftingLayout>,
     pub search_rect: Area,
     pub config_rect: Area,
     pub marks_button: Area,
+    pub history_button: Area,
     pub press: Option<Press>,
+    /// The list stack the keyboard selected, as an index into `entries`.
+    pub selected: Option<usize>,
 }
 
 impl Bei {
-    /// Bookmarks and hidden items live in `dir`.
+    /// Bookmarks, the lookup history and hidden items live in `dir`.
     #[must_use]
     pub fn new(dir: &Path) -> Self {
         let marks = Bookmarks::load(dir.join("bookmarks.json"));
         Self {
             settings: Settings::default(),
-            toggles: if marks.stacks.is_empty() {
+            toggles: if marks.is_empty() {
                 Toggles::NONE
             } else {
                 Toggles::BOOKMARKS
@@ -118,18 +95,22 @@ impl Bei {
             list: ItemGrid::default(),
             marks_grid: ItemGrid::default(),
             marks,
+            lookups: Lookups::load(dir.join("lookup_history.json")),
+            lookups_grid: ItemGrid::default(),
             hidden: Hidden::load(dir.join("hidden.json")),
             index: RecipeIndex::default(),
             categories: Categories::default(),
             layouts: Layouts::default(),
             screen: None,
-            recipe_sort: Sort::default(),
             menu: None,
+            inventory_key: "key.keyboard.e".to_owned(),
             layout: None,
             search_rect: Area::EMPTY,
             config_rect: Area::EMPTY,
             marks_button: Area::EMPTY,
+            history_button: Area::EMPTY,
             press: None,
+            selected: None,
         }
     }
 
@@ -150,9 +131,15 @@ impl Bei {
         if started(Toggles::EDIT_MODE) {
             self.hidden.editing = now.start.contains(Toggles::EDIT_MODE);
         }
-        if started(Toggles::HIDE_UNTIL_SEARCH) {
-            let on = now.start.contains(Toggles::HIDE_UNTIL_SEARCH);
-            self.toggles.set(Toggles::HIDE_UNTIL_SEARCH, on);
+        for flag in [Toggles::HIDE_UNTIL_SEARCH, Toggles::HISTORY] {
+            if started(flag) {
+                self.toggles.set(flag, now.start.contains(flag));
+            }
+        }
+        if before.sort != now.sort
+            && let Some(screen) = &mut self.screen
+        {
+            screen.resort();
         }
         if !self.settings.enabled {
             self.screen = None;
@@ -197,7 +184,16 @@ impl Bei {
             && self.settings.bookmarks
             && self.on(Toggles::BOOKMARKS)
             && self.marks_grid.has_room()
-            && !self.marks.stacks.is_empty()
+            && !self.marks.is_empty()
+    }
+
+    /// `LookupHistoryOverlay.isListDisplayed`, shown even while empty.
+    #[must_use]
+    pub fn lookups_displayed(&self) -> bool {
+        self.shown()
+            && self.screen.is_none()
+            && self.on(Toggles::HISTORY)
+            && self.lookups_grid.has_room()
     }
 
     /// The GUI's size.
@@ -226,17 +222,24 @@ impl Bei {
         self.list.show_index(anchor, self.found.len());
         let list = self.list.has_room().then(|| self.list.background());
         (self.search_rect, self.config_rect) = layout::search_and_config(right, list);
-        self.marks_grid.place(
-            layout::grid_space(left),
-            self.settings.columns,
-            Side::Left,
-            self.marks.stacks.len(),
-        );
+        let (space, history) = layout::marks_and_history(left, self.on(Toggles::HISTORY));
+        self.marks_grid
+            .place(space, self.settings.columns, Side::Left, self.marks.len());
         let marks = self
             .marks_grid
             .has_room()
             .then(|| self.marks_grid.background());
         self.marks_button = layout::bookmark_button(left, marks);
+        self.history_button = layout::history_button(self.marks_button);
+        match history {
+            Some(area) => self.lookups_grid.place_rows(
+                area,
+                (layout::HISTORY_COLUMNS, layout::HISTORY_ROWS),
+                Side::Left,
+                self.lookups.len(),
+            ),
+            None => self.lookups_grid = ItemGrid::default(),
+        }
         if let Some(screen) = &mut self.screen {
             screen.layout(size);
         }
@@ -244,9 +247,8 @@ impl Bei {
 
     /// After the bookmarks changed: they show when there are any (JEI's listener).
     pub fn marks_changed(&mut self) {
-        self.toggles
-            .set(Toggles::BOOKMARKS, !self.marks.stacks.is_empty());
-        self.marks_grid.fit(self.marks.stacks.len());
+        self.toggles.set(Toggles::BOOKMARKS, !self.marks.is_empty());
+        self.marks_grid.fit(self.marks.len());
     }
 
     /// Filters the list again when the query, settings, hidden items or
@@ -343,11 +345,18 @@ impl Bei {
                 crate::list::page_stacks(&self.list, self.found.len(), |i| self.listed(i).cloned());
         }
         if self.marks_displayed() {
-            stacks.extend(crate::list::page_stacks(
-                &self.marks_grid,
-                self.marks.stacks.len(),
-                |i| self.marks.stacks.get(i).cloned(),
-            ));
+            let marks = &self.marks;
+            let page = crate::list::page_stacks(&self.marks_grid, marks.len(), |i| {
+                marks.stack(i).cloned()
+            });
+            stacks.extend(page);
+        }
+        if self.lookups_displayed() {
+            let lookups = &self.lookups;
+            let page = crate::list::page_stacks(&self.lookups_grid, lookups.len(), |i| {
+                lookups.stack(i).cloned()
+            });
+            stacks.extend(page);
         }
         stacks
     }

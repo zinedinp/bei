@@ -1,9 +1,10 @@
 //! Where the overlay's parts go beside the menu, as JEI's
 //! `IngredientListOverlayLayout` and `BookmarkOverlay.updateBounds` place
-//! them with the default config (search bar not centred, no lookup history).
+//! them with the default config (search bar not centred, the lookup
+//! history with the bookmarks).
 
 use super::area::Area;
-use super::grid::{BORDER_MARGIN, INNER_PADDING};
+use super::grid::{BORDER_MARGIN, INNER_PADDING, NAV_HEIGHT, SLOT};
 
 /// `IngredientListOverlayLayout.BUTTON_SIZE`, also the search bar's height.
 pub const BUTTON: f32 = 20.0;
@@ -11,11 +12,34 @@ pub const BUTTON: f32 = 20.0;
 const BUTTON_GAP: f32 = 2.0;
 /// `BookmarkOverlay.BUTTON_ROW_WIDTH`: the bookmark and history buttons.
 const BUTTON_ROW: f32 = BUTTON * 2.0 + BUTTON_GAP;
+/// `maxLookupHistoryRows`' default.
+pub const HISTORY_ROWS: usize = 2;
+/// `maxLookupHistoryColumns`' default.
+pub const HISTORY_COLUMNS: usize = 9;
+/// `LookupHistoryOverlayLayout.getDisplayHeight` of paged rows without a background.
+const HISTORY_HEIGHT: f32 = 2.0 * SLOT + 2.0 * BORDER_MARGIN + NAV_HEIGHT + INNER_PADDING;
 
 /// The space a grid may fill above the bottom row of `display`.
 #[must_use]
 pub fn grid_space(display: Area) -> Area {
     display.crop_bottom(BUTTON + INNER_PADDING)
+}
+
+/// The bookmarks' space and, with `history`, the lookup history's at the
+/// bottom above the buttons (`BookmarkOverlay.updateBounds`).
+#[must_use]
+pub fn marks_and_history(display: Area, history: bool) -> (Area, Option<Area>) {
+    let marks = grid_space(display);
+    if !history {
+        return (marks, None);
+    }
+    let area = display
+        .crop_bottom(BUTTON + BORDER_MARGIN)
+        .keep_bottom(HISTORY_HEIGHT);
+    // `cropBottomTo(area.y - LOOKUP_HISTORY_PADDING_EXTRA)`.
+    let bottom = area.y - (BORDER_MARGIN - INNER_PADDING);
+    let marks = marks.crop_bottom((marks.bottom() - bottom).max(0.0));
+    (marks, Some(area))
 }
 
 /// The search bar and the config button right of it
@@ -48,6 +72,15 @@ pub fn bookmark_button(display: Area, marks: Option<Area>) -> Area {
     row.keep_bottom(BUTTON).keep_left(BUTTON)
 }
 
+/// The history button, right of the bookmark button `bookmark`.
+#[must_use]
+pub fn history_button(bookmark: Area) -> Area {
+    if bookmark.is_empty() {
+        return Area::EMPTY;
+    }
+    Area::new(bookmark.x + BUTTON + BUTTON_GAP, bookmark.y, bookmark.w, bookmark.h)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -76,5 +109,19 @@ mod tests {
             Area::new(6.0, 334.0, 20.0, 20.0)
         );
         assert!(bookmark_button(Area::new(0.0, 0.0, 50.0, 360.0), None).is_empty());
+        assert_eq!(
+            history_button(Area::new(6.0, 334.0, 20.0, 20.0)),
+            Area::new(28.0, 334.0, 20.0, 20.0)
+        );
+    }
+
+    #[test]
+    fn history_sits_above_the_buttons() {
+        let left = Area::new(0.0, 0.0, 232.0, 360.0);
+        assert_eq!(marks_and_history(left, false), (grid_space(left), None));
+        let (marks, history) = marks_and_history(left, true);
+        // 360 - 26 = 334 at the bottom, 70 high.
+        assert_eq!(history, Some(Area::new(0.0, 264.0, 232.0, 70.0)));
+        assert_eq!(marks.bottom(), 260.0);
     }
 }

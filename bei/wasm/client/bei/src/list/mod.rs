@@ -6,6 +6,7 @@ pub mod area;
 pub mod button;
 pub mod grid;
 pub mod layout;
+pub mod navigation;
 pub mod search_bar;
 pub mod tips;
 pub mod toggles;
@@ -20,6 +21,7 @@ pub use grid::{Arrow, Hit, ItemGrid, Side};
 use crate::ui::Panel;
 use crate::units::px;
 use button::{ARROW_NEXT, ARROW_PREVIOUS, Look};
+use grid::SLOT;
 
 pub const PAGE_BACK: &str = "minecraft:recipe_book/page_backward";
 pub const PAGE_FORWARD: &str = "minecraft:recipe_book/page_forward";
@@ -31,10 +33,6 @@ const HIDDEN_WILDCARD: u32 = 0xDDFF_A500;
 const NAV_BACKGROUND: u32 = 0x3000_0000;
 /// `PAGE_NAVIGATION_TEXT`.
 const NAV_TEXT: u32 = 0xFFFF_FFFF;
-/// Over the slot under the mouse. Deviation: vanilla's `slot_highlight_back`
-/// (white at 0x60 behind the stack) and `_front` (0x20 over it) as one wash,
-/// since a region can only be washed over everything.
-pub const SLOT_HIGHLIGHT: u32 = 0x60FF_FFFF;
 /// A glyph of the page text: digits and `/` advance 6 pixels in vanilla's font.
 const DIGIT: f32 = 6.0;
 
@@ -45,32 +43,66 @@ pub struct Hidden {
     pub wildcard: bool,
 }
 
-/// One shown stack: the stack, its extra tooltip lines, and how edit mode marks it.
+/// One shown stack: the stack, its extra tooltip lines, how edit mode marks
+/// it, and whether it stands for a recipe.
 pub struct Shown {
     pub stack: ItemStack,
     pub extra: Vec<String>,
     pub hidden: Hidden,
+    pub recipe: bool,
 }
 
-/// The page of `grid` with `count` stacks and its page row, all as region
-/// `id`; `stack` gives list entry `i`, `held` is a page button held down.
+/// Over a recipe bookmark's stack.
+///
+/// Deviation: JEI's `RecipeBookmarkIcon` draws the category's icon at half
+/// size in the bottom right; panels can't scale items, so JEI's 9x9 recipe
+/// bookmark sprite sits there instead.
+const RECIPE_MARK: &str = "bei:icons/recipe_bookmark";
+
+/// What a grid's page shows besides its stacks.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Page {
+    /// How many stacks the grid lists.
+    pub count: usize,
+    /// A page button held down.
+    pub held: Option<Arrow>,
+    /// The list index the keyboard selected: highlighted instead of the
+    /// slot under the mouse (`IngredientGrid.getHighlightedSlot`).
+    pub focused: Option<usize>,
+}
+
+/// The page of `grid` and its page row, as parts of region group `id`;
+/// `stack` gives list entry `i`. The slot under the mouse gets vanilla's
+/// highlight behind and over its stack (`IngredientGrid.drawContents`).
 pub fn draw(
     b: &mut Panel,
     id: u32,
     grid: &ItemGrid,
-    (count, held): (usize, Option<Arrow>),
+    page: Page,
     stack: impl Fn(usize) -> Option<Shown>,
 ) {
     if !grid.has_room() {
         return;
     }
-    b.region(id, grid.background().rect(), true, None);
-    for (i, index) in grid.shown(count).enumerate() {
+    b.region(id, grid.background().rect(), true);
+    for (i, index) in grid.shown(page.count).enumerate() {
         let Some(shown) = stack(index) else {
             continue;
         };
         let (sx, sy) = grid.cell(i);
+        let cell = [sx, sy, SLOT, SLOT];
+        let part = b.part(id);
+        // `None`: no highlight; `Some(None)`: always (the selection).
+        let highlight = match page.focused {
+            Some(focused) if focused == index => Some(None),
+            Some(_) => None,
+            None => Some(Some(part)),
+        };
+        if let Some(when) = highlight {
+            b.highlight(when, cell, false);
+        }
         mark_hidden(b, (sx + 1.0, sy + 1.0), shown.hidden);
+        let recipe = shown.recipe;
         b.op(Op::Item(ItemOp {
             stack: shown.stack,
             x: sx + 1.0,
@@ -79,14 +111,15 @@ pub fn draw(
             tooltip: true,
             extra: shown.extra,
         }));
-        b.region(
-            id,
-            Area::new(sx, sy, grid::SLOT, grid::SLOT).rect(),
-            true,
-            Some(SLOT_HIGHLIGHT),
-        );
+        if recipe {
+            b.sprite(RECIPE_MARK, Area::new(sx + 8.0, sy + 8.0, 9.0, 9.0).rect());
+        }
+        if let Some(when) = highlight {
+            b.highlight(when, cell, true);
+        }
+        b.region(part, Area::new(sx, sy, SLOT, SLOT).rect(), true);
     }
-    navigation(b, id, grid, count, held);
+    navigation(b, id, grid, page.count, page.held);
 }
 
 /// `IngredientListRenderer.renderEditMode`: under the stack at `(x, y)`.
@@ -133,14 +166,38 @@ fn navigation(b: &mut Panel, id: u32, grid: &ItemGrid, count: usize, held: Optio
         (back, Arrow::Back, ARROW_PREVIOUS),
         (next, Arrow::Forward, ARROW_NEXT),
     ] {
-        let look = if pages <= 1 {
-            Look::Disabled
-        } else if held == Some(arrow) {
-            Look::Held
-        } else {
-            Look::Enabled
-        };
-        button::draw(b, id, area, look, icon);
+        let look = Look::of(pages > 1, held == Some(arrow));
+        let part = b.part(id);
+        button::draw(b, part, area, look, icon);
+    }
+}
+
+/// `GuiColor.LOOKUP_HISTORY_LINE`.
+const HISTORY_LINE: u32 = 0xFF95_9595;
+/// `LookupHistoryOverlay.drawLineSegment`'s dashes and the room between them.
+const DASH: f32 = 8.0;
+const DASH_GAP: f32 = 6.0;
+
+/// `LookupHistoryOverlay.drawLine` without exclusion areas: a dashed line 3
+/// pixels above `area`, the lookup history's grid without a background.
+pub fn history_line(b: &mut Panel, area: Area) {
+    let (x1, x2, y) = (area.x, area.right(), area.y - 3.0);
+    let width = x2 - x1;
+    if width <= 0.0 {
+        return;
+    }
+    let dash = |b: &mut Panel, from: f32, to: f32| {
+        b.fill(Area::new(from, y, to - from, 1.0).rect(), HISTORY_LINE);
+    };
+    if width < 2.0 * DASH + DASH_GAP {
+        dash(b, x1, (x1 + DASH).min(x2));
+        return;
+    }
+    let count = crate::units::count(width / (DASH + DASH_GAP)) + 1;
+    let interval = (width - DASH) / px(count - 1);
+    for i in 0..count {
+        let x = x1 + px(i) * interval;
+        dash(b, x.clamp(x1, x2).floor(), (x + DASH).clamp(x1, x2).floor());
     }
 }
 

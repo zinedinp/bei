@@ -13,6 +13,9 @@ use crate::text::number;
 pub enum Role {
     Input,
     Output,
+    /// JEI's `RENDER_ONLY`: the first inputs of every recipe of the slot's
+    /// `recipe_type`, not an input of the recipe (a furnace's fuels).
+    RenderOnly,
 }
 
 /// Slots at `x, y`: one, a `columns x rows` block of consecutive ones, or
@@ -37,6 +40,12 @@ pub struct SlotSpec {
     /// Draws the slot background or not, whatever `slot_frames` says.
     #[serde(default)]
     pub frame: Option<bool>,
+    /// A `render_only` slot's recipe type.
+    #[serde(default)]
+    pub recipe_type: Option<String>,
+    /// A translation key heading the slot's tooltip lines in gold italics.
+    #[serde(default)]
+    pub note: Option<String>,
 }
 
 const fn one() -> usize {
@@ -116,7 +125,8 @@ pub enum Widget {
         width: f32,
         height: f32,
     },
-    /// A sprite filled over `ticks` (or the recipe's value `ticks_value`).
+    /// A sprite filled over `ticks` (or the recipe's value `ticks_value`);
+    /// `shrink` empties it instead, `steps` jumps through set lengths.
     Progress {
         sprite: String,
         x: f32,
@@ -129,6 +139,10 @@ pub enum Widget {
         ticks: Option<f32>,
         #[serde(default)]
         ticks_value: Option<String>,
+        #[serde(default)]
+        shrink: bool,
+        #[serde(default)]
+        steps: Vec<f32>,
     },
     /// A translated text; `%s` takes the recipe's `value`, divided by `divide`.
     Text {
@@ -144,6 +158,12 @@ pub enum Widget {
         /// Nothing shows while the value is zero or less.
         #[serde(default)]
         hide_zero: bool,
+        /// Takes `%s` when the recipe lacks the value; without it the text is left out.
+        #[serde(default)]
+        fallback: Option<String>,
+        /// The text instead while the value is exactly 1 ("Smelts 1 item").
+        #[serde(default)]
+        single: Option<String>,
         #[serde(default)]
         align: Align,
         #[serde(default = "gray")]
@@ -251,6 +271,13 @@ impl Category {
         if raw.width <= 0.0 || raw.height <= 0.0 {
             return Err("width and height must be positive".to_owned());
         }
+        if raw
+            .slots
+            .iter()
+            .any(|s| s.role == Role::RenderOnly && s.recipe_type.is_none())
+        {
+            return Err("a render_only slot needs a recipe_type".to_owned());
+        }
         Ok(Self {
             id: id.to_owned(),
             title: raw.title,
@@ -259,7 +286,14 @@ impl Category {
             width: raw.width,
             height: raw.height,
             order: raw.order,
-            slots: raw.slots,
+            slots: raw
+                .slots
+                .into_iter()
+                .map(|mut slot| {
+                    slot.recipe_type = slot.recipe_type.map(|t| qualify(&t));
+                    slot
+                })
+                .collect(),
             widgets: raw.widgets,
             slot_frames: raw.slot_frames,
             catalysts: Vec::new(),
@@ -269,6 +303,11 @@ impl Category {
     #[must_use]
     pub fn shows(&self, recipe_type: &str) -> bool {
         self.recipe_types.iter().any(|t| t == recipe_type)
+    }
+
+    /// The recipe types its `render_only` slots list.
+    pub fn listed_types(&self) -> impl Iterator<Item = &str> {
+        self.slots.iter().filter_map(|s| s.recipe_type.as_deref())
     }
 }
 

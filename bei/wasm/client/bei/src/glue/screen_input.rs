@@ -1,19 +1,18 @@
-//! What clicks, the wheel and keys do on the recipes screen (the input
-//! handlers of JEI's `RecipesGui`).
+//! What the recipes screen shows and its keys and wheel (the logic of JEI's
+//! `RecipesGui` and `RecipeGuiLogic`); its clicks are in `screen_press`.
 
-use pumpkin_mod_client::events::{Click, Key, Modifiers, MouseButton, Scroll};
+use pumpkin_mod_client::events::{Key, Modifiers, Scroll};
 use pumpkin_mod_client::stack::ItemStack;
 
+use super::Action;
 use super::state::Bei;
-use super::{Action, CLICK, Host};
+use crate::bookmarks::{Mark, RecipeMark};
 use crate::list::Arrow;
-use crate::recipes::buttons::{Buttons, Kind};
-use crate::recipes::screen::{Hit, Mode, RecipesScreen, View};
-use crate::recipes::screen_view::{self, Data};
+use crate::recipes::RecipeKey;
+use crate::recipes::buttons::Buttons;
+use crate::recipes::screen::{Mode, RecipesScreen, View};
+use crate::recipes::screen_view::Data;
 use crate::recipes::transfer::Transfer;
-
-/// Vanilla's inventory key: it closes JEI's recipes too.
-pub const INVENTORY_KEY: &str = "key.keyboard.e";
 
 /// Clicks don't need the tabs' mod names.
 const fn no_mod_name(_: &str) -> Option<String> {
@@ -22,23 +21,53 @@ const fn no_mod_name(_: &str) -> Option<String> {
 
 impl Bei {
     /// What the recipe screen is drawn from, `stock` being what the player has.
-    fn recipe_data<'a>(&'a self, stock: &'a [ItemStack]) -> Data<'a> {
+    pub(super) fn recipe_data<'a>(&'a self, stock: &'a [ItemStack]) -> Data<'a> {
         Data {
             index: &self.index,
             categories: &self.categories,
             context: self.recipe_context(stock),
-            sort: self.recipe_sort,
+            sort: self.settings.sort,
             mod_name: &no_mod_name,
+            held: None,
         }
     }
 
-    /// Opens or turns the recipes screen to `stack`'s recipes or uses.
+    /// Opens or turns the recipes screen to `stack`'s recipes or uses; the
+    /// stack goes into the lookup history (`RecipeGuiLogic.showFocus`).
     pub fn show(&mut self, stack: &ItemStack, mode: Mode) -> bool {
         let Some(view) = View::new(stack, mode, &self.index, &self.categories) else {
             return false;
         };
         self.show_view(view);
+        if matches!(mode, Mode::Making | Mode::Using) {
+            self.remember(Mark::item(stack));
+        }
         true
+    }
+
+    /// Shows the recipe `key` names, alone (`RecipeGuiLogic.showRecipes`), and
+    /// puts it into the lookup history; `stack`'s recipes when it is gone.
+    pub fn show_recipe(&mut self, stack: &ItemStack, key: &RecipeKey) {
+        let Some(found) = self.index.by_key(key) else {
+            self.show(stack, Mode::Making);
+            return;
+        };
+        let mark = self.index.get(found).and_then(RecipeMark::of);
+        let view = View::new(stack, Mode::Recipe(found), &self.index, &self.categories);
+        if let Some(view) = view {
+            self.show_view(view);
+            if let Some(mark) = mark {
+                self.remember(Mark::Recipe(mark));
+            }
+        }
+    }
+
+    /// `LookupHistory.add`.
+    fn remember(&mut self, mark: Mark) {
+        if let Err(e) = self.lookups.add(mark) {
+            eprintln!("BEI: {e}");
+        }
+        self.lookups_grid.fit(self.lookups.len());
     }
 
     /// Shows `view` with the categories the open menu makes first.
@@ -53,92 +82,20 @@ impl Bei {
     }
 
     /// The catalysts the shown category has.
-    fn catalyst_count(&self) -> usize {
+    pub(super) fn catalyst_count(&self) -> usize {
         self.screen
             .as_ref()
             .and_then(|s| self.categories.get(s.view.group().category))
             .map_or(0, |c| c.catalysts.len())
     }
 
-    pub(super) fn screen_click(&mut self, click: &Click, host: &dyn Host, actions: &mut Vec<Action>) {
-        let Some(screen) = &self.screen else {
-            return;
-        };
-        let at = (click.x, click.y);
-        let inside = screen.contains(at, self.catalyst_count());
-        let stock = screen.stock();
-        let (hit, mut buttons) = {
-            let data = self.recipe_data(&stock);
-            let buttons = data.buttons(screen);
-            let width = data.category(screen).map_or(0.0, |c| {
-                host.width(&screen_view::title(host, screen, c).0)
-            });
-            (screen.hit(at, &buttons, width), buttons)
-        };
-        let Some(screen) = &mut self.screen else {
-            return;
-        };
-        let used = match hit {
-            Hit::Arrow { arrow, category } => {
-                let active = if category {
-                    screen.has_categories()
-                } else {
-                    screen.has_pages()
-                };
-                if active {
-                    screen.turn(arrow, category);
-                }
-                active
-            }
-            Hit::Tab(group) => {
-                screen.select(group);
-                true
-            }
-            Hit::TabArrow(arrow) => {
-                screen.turn_tabs(arrow);
-                true
-            }
-            Hit::Sort(i) => {
-                self.recipe_sort.toggle(i);
-                screen.resort();
-                true
-            }
-            Hit::Button { recipe, kind } if recipe < buttons.len() => {
-                let buttons = buttons.swap_remove(recipe);
-                match kind {
-                    Kind::Transfer => {
-                        let max = click.modifiers.contains(Modifiers::SHIFT);
-                        self.transfer(buttons, max, actions)
-                    }
-                    Kind::Bookmark => self.bookmark_recipe(&buttons),
-                }
-            }
-            Hit::Button { .. } => false,
-            Hit::Title => {
-                if screen.view.mode != Mode::All {
-                    self.show_all();
-                }
-                false
-            }
-            Hit::Other => {
-                if let Some(stack) = click.hovered.as_ref().filter(|_| inside) {
-                    let mode = if click.button == MouseButton::Right {
-                        Mode::Using
-                    } else {
-                        Mode::Making
-                    };
-                    self.show(stack, mode);
-                }
-                false
-            }
-        };
-        if used {
-            actions.push(Action::Sound(CLICK));
-        }
-    }
-
     /// The `+`: moves the items and goes back to the menu, as JEI does.
-    fn transfer(&mut self, buttons: Buttons, max: bool, actions: &mut Vec<Action>) -> bool {
+    pub(super) fn transfer(
+        &mut self,
+        buttons: Buttons,
+        max: bool,
+        actions: &mut Vec<Action>,
+    ) -> bool {
         if !buttons.can_transfer() {
             return false;
         }
@@ -148,19 +105,22 @@ impl Bei {
                 recipe,
                 max,
             }),
-            Transfer::Ghost { container, slots } => actions.push(Action::Ghost { container, slots }),
+            Transfer::Ghost { container, slots } => {
+                actions.push(Action::Ghost { container, slots });
+            }
             _ => return false,
         }
         self.screen = None;
         true
     }
 
-    /// The bookmark button: bookmarks the recipe's output or takes it away.
-    fn bookmark_recipe(&mut self, buttons: &Buttons) -> bool {
-        let Some(output) = &buttons.output else {
+    /// The bookmark button: bookmarks the recipe or takes it away
+    /// (`RecipeBookmarkButtonController.onPress`).
+    pub(super) fn bookmark_recipe(&mut self, buttons: Buttons) -> bool {
+        let Some(mark) = buttons.mark else {
             return false;
         };
-        if let Err(e) = self.marks.toggle(output) {
+        if let Err(e) = self.marks.toggle(Mark::Recipe(mark)) {
             eprintln!("BEI: {e}");
         }
         self.marks_changed();
@@ -169,7 +129,7 @@ impl Bei {
 
     /// A click on the title (`RecipeGuiLogic.showAllRecipes`): every
     /// category, the shown one still selected.
-    fn show_all(&mut self) {
+    pub(super) fn show_all(&mut self) {
         let Some(shown) = self.screen.as_ref().map(|s| s.view.group().category) else {
             return;
         };
@@ -183,28 +143,31 @@ impl Bei {
         }
     }
 
-    /// The wheel over the window turns pages; JEI's Shift turns categories,
-    /// but scroll events carry no modifiers.
+    /// The wheel over the window turns pages, with Shift categories
+    /// (`RecipeCategoryScrollInputHandler`).
     pub(super) fn screen_scroll(&mut self, scroll: &Scroll) {
         let count = self.catalyst_count();
         if let Some(screen) = &mut self.screen
             && screen.contains((scroll.x, scroll.y), count)
+            && scroll.lines.abs() > 0.0
         {
-            screen.turn(Arrow::of_scroll(scroll.lines), false);
+            let category = scroll.modifiers.contains(Modifiers::SHIFT);
+            screen.turn(Arrow::of_scroll(scroll.lines), category);
         }
     }
 
-    /// The screen's keys (`RecipesGui.keyPressed`); `true` when one was used.
-    /// Backspace with no history does nothing, as in JEI.
+    /// The screen's keys (`RecipesGui.registerInputCommands`); `true` when
+    /// one was used. Backspace with no history does nothing, as in JEI.
     pub(super) fn screen_key(&mut self, key: &Key) -> bool {
         let size = self.screen_size();
+        let inventory = self.inventory_key() == Some(key.key.as_str());
         let keys = &self.settings.keys;
         let Some(screen) = &mut self.screen else {
             return false;
         };
         if key.key == keys.back {
             screen.back(size);
-        } else if key.key == INVENTORY_KEY {
+        } else if inventory {
             self.screen = None;
         } else if key.key == keys.next_page || key.key == keys.previous_page {
             let arrow = if key.key == keys.next_page {
@@ -216,6 +179,7 @@ impl Bei {
         } else {
             return false;
         }
+        self.press = None;
         true
     }
 }

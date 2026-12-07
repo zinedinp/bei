@@ -7,19 +7,18 @@ use pumpkin_mod_client::panel_builder::rect;
 use pumpkin_mod_client::stack::ItemStack;
 use pumpkin_mod_client::types::{self, Align};
 
-use super::buttons::{
-    ARROW_NEXT, ARROW_PREVIOUS, BOOKMARKS_FIRST, Buttons, CRAFTABLE_FIRST, Context, icon_button,
-    key_usage, left_click,
-};
-use super::category_view;
+use super::buttons::{Buttons, Context, icon_button, key_usage, left_click};
+use super::category_view::{self, Lacking, RecipeView};
 use super::index::RecipeIndex;
 use super::layout::{self, LINE, Rect, SIDE_SLOT, SMALL_BUTTON};
 use super::order::{self, Missing, Sort};
-use super::screen::{Mode, RecipesScreen};
+use super::screen::{Hit, Mode, RecipesScreen};
 use crate::categories::{Categories, Category};
+use crate::list::Arrow;
+use crate::list::button::{ARROW_NEXT, ARROW_PREVIOUS, BOOKMARKS_FIRST, CRAFTABLE_FIRST};
 use crate::stacks::{split_id, stack};
 use crate::text::Lang;
-use crate::ui::{Panel, SLOT_HOVER};
+use crate::ui::Panel;
 
 /// `GuiColor.PAGE_NAVIGATION_BACKGROUND`.
 const NAVIGATION: u32 = 0x3000_0000;
@@ -34,6 +33,8 @@ pub struct Data<'a> {
     pub sort: Sort,
     /// A namespace's mod name, for the tabs' tooltips.
     pub mod_name: &'a dyn Fn(&str) -> Option<String>,
+    /// The part held down: its button shows pressed.
+    pub held: Option<Hit>,
 }
 
 impl Data<'_> {
@@ -53,7 +54,7 @@ impl Data<'_> {
         let bookmarked = |r: usize| {
             self.index
                 .get(r)
-                .is_some_and(|r| self.context.buttons(r).bookmarked)
+                .is_some_and(|r| self.context.bookmarked(r))
         };
         let missing = |r: usize| -> Missing { self.context.missing(self.index.get(r)?) };
         let missing: Option<&dyn Fn(usize) -> Missing> = makes.then_some(&missing);
@@ -76,14 +77,22 @@ impl Data<'_> {
 /// The title as shown and its tooltip (`RecipeCategoryTitle`, with the
 /// hint `RecipesGui` adds unless every category shows).
 #[must_use]
-pub fn title(lang: &dyn Lang, screen: &RecipesScreen, category: &Category) -> (String, Vec<String>) {
+pub fn title(
+    lang: &dyn Lang,
+    screen: &RecipesScreen,
+    category: &Category,
+) -> (String, Vec<String>) {
     let title = lang.tr(&category.title, &[]);
     let mut tooltip = Vec::new();
     if lang.width(&title) > screen.title()[2] {
         tooltip.push(title.clone());
     }
     if screen.view.mode != Mode::All {
-        tooltip.push(key_usage(lang, "bei.tooltip.show_all_recipes", &left_click(lang)));
+        tooltip.push(key_usage(
+            lang,
+            "bei.tooltip.show_all_recipes",
+            &left_click(lang),
+        ));
     }
     (title, tooltip)
 }
@@ -139,7 +148,7 @@ pub fn draw(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, dat
         return;
     };
     b.sprite("bei:gui_background_v2", area(screen.rect));
-    header(b, id, lang, screen, category);
+    header(b, id, lang, screen, category, data.held);
     let recipe = screen.recipe_box();
     let (bw, bh) = recipe.bordered();
     let buttons = data.buttons(screen);
@@ -153,18 +162,38 @@ pub fn draw(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, dat
             "bei:single_recipe_background_v2",
             rect(ox - border, oy - border, bw, bh),
         );
-        // JEI marks missing inputs only while the `+` is hovered; without
-        // hover-dependent ops they stay marked.
-        category_view::draw(b, id, lang, category, found, (ox, oy), &buttons.missing);
-        buttons.draw(b, id, lang, recipe, (ox, oy));
+        let plus = b.part(id);
+        let view = RecipeView {
+            category,
+            recipe: found,
+            index: data.index,
+            at: (ox, oy),
+        };
+        let lacking = Lacking {
+            inputs: &buttons.missing,
+            plus,
+        };
+        category_view::draw(b, id, lang, &view, Some(lacking));
+        let held = match data.held {
+            Some(Hit::Button { recipe, kind }) if recipe == i => Some(kind),
+            _ => None,
+        };
+        buttons.draw(b, (id, plus), lang, (recipe, (ox, oy)), held);
     }
-    options(b, id, lang, screen, data.sort);
+    options(b, id, lang, screen, (data.sort, data.held));
     catalysts(b, id, screen, category);
     tabs(b, id, lang, screen, data);
 }
 
 /// The category and page bars with their arrows (`RecipesGui.updateNavigation`).
-fn header(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, category: &Category) {
+fn header(
+    b: &mut Panel,
+    id: u32,
+    lang: &dyn Lang,
+    screen: &RecipesScreen,
+    category: &Category,
+    held: Option<Hit>,
+) {
     let [category_back, category_forward, page_back, page_forward] = screen.arrows();
     bar(b, [category_back, category_forward]);
     bar(b, [page_back, page_forward]);
@@ -173,7 +202,8 @@ fn header(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, categ
     b.op(text(title, at, true));
     if !tooltip.is_empty() {
         b.tooltip(area(at), tooltip);
-        b.region(id, area(at), true, None);
+        let part = b.part(id);
+        b.region(part, area(at), true);
     }
     let page = format!("{}/{}", screen.page() + 1, screen.pages());
     let pages = [
@@ -185,18 +215,36 @@ fn header(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, categ
     b.op(text(page.clone(), centred(lang, &page, pages), true));
     let categories = screen.has_categories();
     let pages = screen.has_pages();
-    for (at, arrow, active) in [
-        (category_forward, ARROW_NEXT, categories),
-        (category_back, ARROW_PREVIOUS, categories),
-        (page_forward, ARROW_NEXT, pages),
-        (page_back, ARROW_PREVIOUS, pages),
+    for (at, icon, active, (arrow, category)) in [
+        (
+            category_forward,
+            ARROW_NEXT,
+            categories,
+            (Arrow::Forward, true),
+        ),
+        (
+            category_back,
+            ARROW_PREVIOUS,
+            categories,
+            (Arrow::Back, true),
+        ),
+        (page_forward, ARROW_NEXT, pages, (Arrow::Forward, false)),
+        (page_back, ARROW_PREVIOUS, pages, (Arrow::Back, false)),
     ] {
-        icon_button(b, id, at, arrow, active, false);
+        let pressed = active && held == Some(Hit::Arrow { arrow, category });
+        let part = b.part(id);
+        icon_button(b, part, at, icon, active, pressed);
     }
 }
 
 /// `RecipeOptionButtons`: a tab left of the window's bottom with the sort toggles.
-fn options(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, sort: Sort) {
+fn options(
+    b: &mut Panel,
+    id: u32,
+    lang: &dyn Lang,
+    screen: &RecipesScreen,
+    (sort, held): (Sort, Option<Hit>),
+) {
     b.sprite("bei:recipe_options_tab_v2", area(screen.options()));
     for (i, (icon, key)) in [
         (BOOKMARKS_FIRST, "bei.tooltip.recipe.sort.bookmarks.first"),
@@ -207,12 +255,10 @@ fn options(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, sort
     {
         let at = layout::option(screen.options(), i);
         let on = sort.get(i);
-        icon_button(b, id, at, icon, true, on);
+        let part = b.part(id);
+        icon_button(b, part, at, icon, true, on || held == Some(Hit::Sort(i)));
         let state = if on { "enabled" } else { "disabled" };
-        b.tooltip(
-            area(at),
-            vec![lang.tr(&format!("{key}.{state}"), &[])],
-        );
+        b.tooltip(area(at), vec![lang.tr(&format!("{key}.{state}"), &[])]);
     }
 }
 
@@ -228,8 +274,12 @@ fn catalysts(b: &mut Panel, id: u32, screen: &RecipesScreen, category: &Category
             "bei:recipe_catalyst_slot_background_v2",
             rect(sx - 1.0, sy - 1.0, SIDE_SLOT + 2.0, SIDE_SLOT + 2.0),
         );
+        let part = b.part(id);
+        let slot = [sx, sy, SIDE_SLOT, SIDE_SLOT];
+        b.highlight(Some(part), slot, false);
         b.op(icon(stack(catalyst, 1), (sx, sy), true));
-        b.region(id, rect(sx, sy, SIDE_SLOT, SIDE_SLOT), true, Some(SLOT_HOVER));
+        b.highlight(Some(part), slot, true);
+        b.region(part, area(slot), true);
     }
 }
 
@@ -249,14 +299,19 @@ fn tabs(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, data: &
         };
         b.sprite(sprite, area(tab));
         let inset = (layout::TAB - SIDE_SLOT) / 2.0;
-        b.op(icon(stack(&category.icon, 1), (tab[0] + inset, tab[1] + inset), false));
+        b.op(icon(
+            stack(&category.icon, 1),
+            (tab[0] + inset, tab[1] + inset),
+            false,
+        ));
         let mut tooltip = vec![lang.tr(&category.title, &[])];
         // JEI names the mod of the recipe type.
         let kind = category.recipe_types.first().unwrap_or(&category.id);
         let (namespace, _) = split_id(kind);
         tooltip.extend((data.mod_name)(namespace).map(|m| format!("§9§o{m}")));
         b.tooltip(area(tab), tooltip);
-        b.region(id, area(tab), true, None);
+        let part = b.part(id);
+        b.region(part, area(tab), true);
     }
     if screen.tabs.pages <= 1 {
         return;
@@ -268,6 +323,18 @@ fn tabs(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, data: &
     if at[2] <= screen.tabs.navigation[2] - back[2] - forward[2] {
         b.op(text(page, at, false));
     }
-    icon_button(b, id, forward, ARROW_NEXT, true, false);
-    icon_button(b, id, back, ARROW_PREVIOUS, true, false);
+    for (at, icon, arrow) in [
+        (forward, ARROW_NEXT, Arrow::Forward),
+        (back, ARROW_PREVIOUS, Arrow::Back),
+    ] {
+        let part = b.part(id);
+        icon_button(
+            b,
+            part,
+            at,
+            icon,
+            true,
+            data.held == Some(Hit::TabArrow(arrow)),
+        );
+    }
 }

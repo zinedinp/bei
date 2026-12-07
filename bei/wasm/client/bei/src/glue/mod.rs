@@ -3,9 +3,13 @@
 
 pub mod beside;
 pub mod events;
+mod keyboard;
 mod overlay_input;
 pub mod panels;
+mod persist;
+mod press;
 mod screen_input;
+mod screen_press;
 pub mod state;
 #[cfg(test)]
 mod tests;
@@ -14,6 +18,7 @@ mod tests;
 mod host;
 
 use pumpkin_mod_client::actions::GhostSlot;
+use pumpkin_mod_client::config::Value;
 use pumpkin_mod_client::stack::ItemStack;
 
 use crate::cheat::Give;
@@ -25,6 +30,8 @@ pub trait Host: Lang {
     fn main_inventory(&self) -> Vec<ItemStack>;
     fn creative(&self) -> bool;
     fn has_command(&self, name: &str) -> bool;
+    /// The key vanilla's mapping `name` is bound to (`key.inventory`).
+    fn bound_key(&self, name: &str) -> Option<String>;
 }
 
 /// What the host is asked to do after events.
@@ -41,7 +48,12 @@ pub enum Action {
         slots: Vec<GhostSlot>,
     },
     Give(Give),
+    /// Saves an option of BEI's config.
+    SetConfig(&'static str, Value),
+    /// Melon's config screen of BEI.
+    OpenConfig,
     FocusSearch,
+    BlurSearch,
     SetSearch(String),
     SearchColor(u32),
 }

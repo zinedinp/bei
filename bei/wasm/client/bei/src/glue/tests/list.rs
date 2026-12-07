@@ -1,47 +1,7 @@
-//! The list and bookmarks: clicks, cheat mode, edit mode, drags, buttons and highlights.
+//! The list and bookmarks: clicks, pages, drags, buttons and highlights.
 
 use super::*;
 use crate::list::toggles::Toggles;
-
-fn release(region: Option<u32>, (x, y): (f32, f32), button: MouseButton) -> Event {
-    Event::Release(Release {
-        region,
-        x,
-        y,
-        button,
-    })
-}
-
-/// A press and its release at the same spot; the actions of the release.
-fn tap(
-    bei: &mut Bei,
-    host: &Fake,
-    (region, at): (u32, (f32, f32)),
-    button: MouseButton,
-    modifiers: Modifiers,
-) -> Vec<Action> {
-    bei.handle(
-        Event::Click(Click {
-            region,
-            x: at.0,
-            y: at.1,
-            button,
-            modifiers,
-            hovered: None,
-        }),
-        host,
-    );
-    bei.handle(release(Some(region), at, button), host)
-}
-
-fn first_slot(bei: &Bei) -> (f32, f32) {
-    let (x, y) = bei.list.cell(0);
-    (x + 2.0, y + 2.0)
-}
-
-fn middle(area: Area) -> (f32, f32) {
-    (area.x + area.w / 2.0, area.y + area.h / 2.0)
-}
 
 #[test]
 fn list_clicks_act_on_release() {
@@ -64,138 +24,6 @@ fn list_clicks_act_on_release() {
         bei.screen.as_ref().map(|s| s.view.stack.id.as_str()),
         Some("minecraft:stick")
     );
-}
-
-#[test]
-fn cheat_mode_from_the_config_button() {
-    let mut host = host();
-    let mut bei = bei("cheat");
-    bei.handle(Event::Menu(menu("minecraft:crafting")), &host);
-    let first = first_slot(&bei);
-    let config = (CONFIG, middle(bei.config_rect));
-    let actions = tap(
-        &mut bei,
-        &host,
-        config,
-        MouseButton::Left,
-        Modifiers::empty(),
-    );
-    let cheating = |bei: &Bei| bei.on(Toggles::CHEATING);
-    assert!(matches!(actions.as_slice(), [Action::Sound(_)]) && !cheating(&bei));
-    tap(
-        &mut bei,
-        &host,
-        config,
-        MouseButton::Left,
-        Modifiers::CONTROL,
-    );
-    assert!(cheating(&bei), "Control+click toggles cheat mode");
-    host.give = true;
-    let actions = tap(
-        &mut bei,
-        &host,
-        (LIST, first),
-        MouseButton::Right,
-        Modifiers::empty(),
-    );
-    assert!(
-        matches!(&actions[0], Action::Give(Give::Command(c)) if c == "give @s minecraft:stick 1")
-    );
-    host.creative = true;
-    bei.entries[0].max_stack = 16;
-    let actions = tap(
-        &mut bei,
-        &host,
-        (LIST, first),
-        MouseButton::Left,
-        Modifiers::empty(),
-    );
-    assert!(matches!(
-        &actions[0],
-        Action::Give(Give::CreativeSlot { slot: 36, stack }) if stack.count == 1
-    ));
-    for (button, modifiers) in [
-        (MouseButton::Left, Modifiers::SHIFT),
-        (MouseButton::Middle, Modifiers::empty()),
-    ] {
-        let actions = tap(&mut bei, &host, (LIST, first), button, modifiers);
-        assert!(
-            matches!(&actions[0], Action::Give(Give::CreativeSlot { stack, .. }) if stack.count == 16),
-            "a stack with {button:?}"
-        );
-    }
-    let mut settings = bei.settings.clone();
-    settings.cheat = CheatMode::Give;
-    bei.set_settings(settings.clone());
-    assert!(cheating(&bei));
-    settings.columns = 5;
-    bei.toggles.set(Toggles::CHEATING, false);
-    bei.set_settings(settings);
-    assert!(!cheating(&bei), "other options leave the toggle alone");
-}
-
-#[test]
-fn edit_mode_hides_with_control() {
-    let host = host();
-    let mut bei = bei("edit");
-    bei.handle(Event::Menu(menu("minecraft:crafting")), &host);
-    let first = first_slot(&bei);
-    let mut settings = bei.settings.clone();
-    settings.start = Toggles::EDIT_MODE;
-    bei.set_settings(settings);
-    assert!(bei.hidden.editing);
-    tap(
-        &mut bei,
-        &host,
-        (LIST, first),
-        MouseButton::Left,
-        Modifiers::CONTROL,
-    );
-    assert!(bei.hidden.modes(&stack("stick", 1)).single);
-    assert!(bei.screen.is_none());
-    tap(
-        &mut bei,
-        &host,
-        (LIST, first),
-        MouseButton::Right,
-        Modifiers::CONTROL,
-    );
-    assert!(bei.hidden.modes(&stack("stick", 1)).wildcard);
-    assert_eq!(bei.found.len(), 4, "edit mode still lists it");
-    let Some(content) = bei.beside(&host) else {
-        unreachable!("the list shows")
-    };
-    let washes: Vec<u32> = content
-        .ops
-        .iter()
-        .filter_map(|op| match op {
-            Op::Fill(f) if Area::of(&f.rect).h < 9.0 && Area::of(&f.rect).w < 17.0 => Some(f.color),
-            _ => None,
-        })
-        .collect();
-    assert_eq!(washes, [0xDDFF_A500, 0xDDFF_0000], "wildcard over single");
-    let Some(Op::Item(item)) = content.ops.iter().find(|op| matches!(op, Op::Item(_))) else {
-        unreachable!("items are listed")
-    };
-    assert_eq!(
-        item.extra.len(),
-        5,
-        "mod name, a gap and the edit mode lines"
-    );
-    tap(
-        &mut bei,
-        &host,
-        (LIST, first),
-        MouseButton::Left,
-        Modifiers::empty(),
-    );
-    assert!(bei.screen.is_some(), "a plain click still shows recipes");
-    bei.screen = None;
-    let mut settings = bei.settings.clone();
-    settings.start = Toggles::NONE;
-    bei.set_settings(settings);
-    bei.handle(Event::Tick, &host);
-    assert_eq!(bei.found.len(), 3, "hidden now");
 }
 
 #[test]
@@ -262,6 +90,7 @@ fn page_buttons_wheel_and_anchor() {
             x: 0.0,
             y: 0.0,
             lines: -1.0,
+            modifiers: Modifiers::empty(),
         }),
         &host,
     );
@@ -347,7 +176,8 @@ fn bookmarks_append_and_the_button_hides_them() {
         );
     }
     assert_eq!(
-        bei.marks.stacks[1].id, "minecraft:stick",
+        bei.marks.stack(1).map(|s| s.id.as_str()),
+        Some("minecraft:stick"),
         "added at the end"
     );
     assert!(bei.marks_displayed());
@@ -398,9 +228,9 @@ fn bookmarks_drag_or_show_on_release() {
     }
     let ids = |bei: &Bei| {
         bei.marks
-            .stacks
+            .marks
             .iter()
-            .map(|s| s.id.clone())
+            .map(|m| m.stack().id.clone())
             .collect::<Vec<_>>()
     };
     let cell = |bei: &Bei, i: usize| {
@@ -419,9 +249,7 @@ fn bookmarks_drag_or_show_on_release() {
         ["minecraft:stick", "minecraft:oak_planks", "minecraft:stone"]
     );
     assert_eq!(
-        Bookmarks::load(bei_dir("drag").join("bookmarks.json"))
-            .stacks
-            .len(),
+        Bookmarks::load(bei_dir("drag").join("bookmarks.json")).len(),
         3
     );
     // Let go outside: nothing moves.
@@ -454,13 +282,33 @@ fn hover_regions_mod_names_and_stock() {
     let slots: Vec<&pumpkin_mod_client::panel::Region> = content
         .regions
         .iter()
-        .filter(|r| r.id == LIST && r.hover == Some(SLOT_HIGHLIGHT))
+        .filter(|r| group(r.id) == LIST && r.id != LIST && Area::of(&r.rect).w < 19.0)
         .collect();
-    assert_eq!(slots.len(), 4, "one highlight per listed stack");
-    assert_eq!(slots[0].rect.width, 18.0, "the whole slot, as JEI's");
     assert_eq!(
-        content.regions[0].hover, None,
-        "the area itself, first: slots win"
+        slots.len(),
+        4,
+        "a region per listed stack, the whole slot as JEI's"
+    );
+    assert!(
+        content.regions.iter().all(|r| r.hover.is_none()),
+        "hover ops, no washes"
+    );
+    assert_eq!(
+        content.regions[0].id, LIST,
+        "the area itself first: slots win"
+    );
+    let backs: Vec<u32> = content
+        .ops
+        .windows(2)
+        .filter_map(|w| match w {
+            [Op::Hover(h), Op::Sprite(s)] if s.sprite == HIGHLIGHT_BACK => Some(h.region),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        backs,
+        slots.iter().map(|r| r.id).collect::<Vec<_>>(),
+        "each lit by its own slot"
     );
     let Some(Op::Item(item)) = content.ops.iter().find(|op| matches!(op, Op::Item(_))) else {
         unreachable!("items are listed")
@@ -496,9 +344,9 @@ fn hover_regions_mod_names_and_stock() {
             .iter()
             .any(|op| matches!(op, Op::Fill(f) if f.color == 0x66FF_0000))
     );
-    assert!(
-        over.regions
-            .iter()
-            .any(|r| r.id == SCREEN && r.hover == Some(BUTTON_HOVER))
-    );
+    let lit = over
+        .ops
+        .iter()
+        .any(|op| matches!(op, Op::Sprite(s) if s.sprite == "bei:button_highlight_v2"));
+    assert!(lit, "active buttons light up under the mouse");
 }

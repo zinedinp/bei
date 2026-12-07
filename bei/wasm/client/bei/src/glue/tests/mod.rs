@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 
 use pumpkin_mod_client::catalog::Entry;
+use pumpkin_mod_client::config::Value;
 use pumpkin_mod_client::events::{
     Click, Event, FieldChanged, FieldKey, Key, Modifiers, MouseButton, Release, Scroll,
 };
@@ -17,19 +18,21 @@ use crate::bookmarks::Bookmarks;
 use crate::categories::Categories;
 use crate::cheat::Give;
 use crate::layouts::Layouts;
-use crate::list::{Area, SLOT_HIGHLIGHT};
+use crate::list::Area;
 use crate::recipes::index::RecipeIndex;
-use crate::recipes::screen::Mode;
+use crate::recipes::screen::{Mode, RecipesScreen};
 use crate::recipes::{Recipe, Slot};
 use crate::settings::CheatMode;
 use crate::stacks::stack;
 use crate::text::Lang;
-use crate::ui::BUTTON_HOVER;
+use crate::ui::{HIGHLIGHT_BACK, group};
 
 struct Fake {
     creative: bool,
     give: bool,
     main: RefCell<Vec<ItemStack>>,
+    /// What `key.inventory` is bound to.
+    inventory: &'static str,
 }
 
 impl Lang for Fake {
@@ -48,6 +51,9 @@ impl Host for Fake {
     fn has_command(&self, name: &str) -> bool {
         self.give && name == "give"
     }
+    fn bound_key(&self, name: &str) -> Option<String> {
+        (name == "key.inventory").then(|| self.inventory.to_owned())
+    }
 }
 
 fn host() -> Fake {
@@ -55,6 +61,7 @@ fn host() -> Fake {
         creative: false,
         give: false,
         main: RefCell::new(vec![stack("air", 0); 36]),
+        inventory: "key.keyboard.e",
     }
 }
 
@@ -86,6 +93,7 @@ fn menu(kind: &str) -> MenuInfo {
             width: 427.0,
             height: 240.0,
         },
+        gui_scale: 2,
         left: rect(0.0, 0.0, 125.0, 240.0),
         right: rect(301.0, 0.0, 126.0, 240.0),
         typing: false,
@@ -145,12 +153,86 @@ fn click(
     })
 }
 
+fn release(region: Option<u32>, (x, y): (f32, f32), button: MouseButton) -> Event {
+    Event::Release(Release {
+        region,
+        x,
+        y,
+        button,
+    })
+}
+
 fn key(name: &str, modifiers: Modifiers, hovered: Option<ItemStack>) -> Event {
     Event::Key(Key {
         key: name.to_owned(),
         modifiers,
         hovered,
     })
+}
+
+/// A press and its release at the same spot; the actions of the release.
+fn tap(
+    bei: &mut Bei,
+    host: &Fake,
+    (region, at): (u32, (f32, f32)),
+    button: MouseButton,
+    modifiers: Modifiers,
+) -> Vec<Action> {
+    bei.handle(
+        Event::Click(Click {
+            region,
+            x: at.0,
+            y: at.1,
+            button,
+            modifiers,
+            hovered: None,
+        }),
+        host,
+    );
+    bei.handle(release(Some(region), at, button), host)
+}
+
+/// A point inside the list's first slot.
+fn first_slot(bei: &Bei) -> (f32, f32) {
+    let (x, y) = bei.list.cell(0);
+    (x + 2.0, y + 2.0)
+}
+
+fn middle(area: Area) -> (f32, f32) {
+    (area.x + area.w / 2.0, area.y + area.h / 2.0)
+}
+
+/// Where the side button `button` (0 the `+`) of the page's recipe `index` is.
+fn button(screen: &RecipesScreen, index: usize, button: usize) -> (f32, f32) {
+    let Some((i, _)) = screen.shown().into_iter().find(|&(_, r)| r == index) else {
+        unreachable!("recipe {index} is on the page")
+    };
+    let (ox, oy) = screen.recipe_at(i);
+    let [x, y, ..] = screen.recipe_box().button(button);
+    (ox + x + 1.0, oy + y + 1.0)
+}
+
+/// A press on the screen and its release at the same spot; the actions of both.
+fn press(
+    bei: &mut Bei,
+    host: &Fake,
+    (at, button, hovered): ((f32, f32), MouseButton, Option<ItemStack>),
+) -> Vec<Action> {
+    let mut actions = bei.handle(click(SCREEN, at, button, hovered), host);
+    actions.extend(bei.handle(release(Some(SCREEN), at, button), host));
+    actions
+}
+
+fn open(bei: &mut Bei, host: &Fake, name: &str, mode: Mode) {
+    let key_name = if mode == Mode::Making {
+        "key.keyboard.r"
+    } else {
+        "key.keyboard.u"
+    };
+    bei.handle(
+        key(key_name, Modifiers::empty(), Some(stack(name, 1))),
+        host,
+    );
 }
 
 #[test]
@@ -180,6 +262,15 @@ fn menus_lay_out_and_find_their_layout() {
     assert!(content.regions.iter().any(|r| r.id == LIST && r.scroll));
     assert!(
         content
+            .regions
+            .iter()
+            .filter(|r| group(r.id) == LIST)
+            .count()
+            > 4,
+        "the grid, its slots and its page buttons"
+    );
+    assert!(
+        content
             .keys
             .iter()
             .any(|k| k.key == "key.keyboard.r" && k.when == KeyWhen::OverItem)
@@ -204,7 +295,7 @@ fn menus_lay_out_and_find_their_layout() {
             .iter()
             .any(|op| matches!(op, Op::Field(f) if Area::of(&f.rect) == bei.search_rect))
     );
-    let ids: Vec<u32> = content.regions.iter().map(|r| r.id).collect();
+    let ids: Vec<u32> = content.regions.iter().map(|r| group(r.id)).collect();
     assert!(ids.contains(&CONFIG) && ids.contains(&BOOKMARK_BUTTON));
     assert!(!ids.contains(&MARKS), "no bookmarks yet");
     bei.handle(Event::MenuClosed, &host);
@@ -263,4 +354,6 @@ fn search_field_filters_turns_red_and_recalls() {
 }
 
 mod list;
+mod marks;
 mod screen;
+mod switches;

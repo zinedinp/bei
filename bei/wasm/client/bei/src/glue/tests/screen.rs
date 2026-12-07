@@ -1,26 +1,6 @@
 //! The recipes screen: opening, turning, placing, sorting and going back.
 
 use super::*;
-use crate::recipes::screen::RecipesScreen;
-
-/// Where the side button `button` (0 the `+`) of the page's recipe `index` is.
-fn button(screen: &RecipesScreen, index: usize, button: usize) -> (f32, f32) {
-    let Some((i, _)) = screen.shown().into_iter().find(|&(_, r)| r == index) else {
-        unreachable!("recipe {index} is on the page")
-    };
-    let (ox, oy) = screen.recipe_at(i);
-    let [x, y, ..] = screen.recipe_box().button(button);
-    (ox + x + 1.0, oy + y + 1.0)
-}
-
-fn open(bei: &mut Bei, host: &Fake, name: &str, mode: Mode) {
-    let key_name = if mode == Mode::Making {
-        "key.keyboard.r"
-    } else {
-        "key.keyboard.u"
-    };
-    bei.handle(key(key_name, Modifiers::empty(), Some(stack(name, 1))), host);
-}
 
 #[test]
 fn recipes_screen_opens_turns_and_places() {
@@ -64,7 +44,7 @@ fn recipes_screen_opens_turns_and_places() {
     }
     // The table's recipe is in the book: its `+` places it.
     let at = button(screen, 1, 0);
-    let actions = bei.handle(click(SCREEN, at, MouseButton::Left, None), &host);
+    let actions = press(&mut bei, &host, (at, MouseButton::Left, None));
     assert!(matches!(
         actions.first(),
         Some(Action::Place {
@@ -80,7 +60,7 @@ fn recipes_screen_opens_turns_and_places() {
         unreachable!()
     };
     let at = button(screen, 0, 0);
-    let actions = bei.handle(click(SCREEN, at, MouseButton::Left, None), &host);
+    let actions = press(&mut bei, &host, (at, MouseButton::Left, None));
     let Some(Action::Ghost {
         container: 3,
         slots,
@@ -102,7 +82,7 @@ fn missing_items_keep_the_plus_off() {
         unreachable!()
     };
     let at = button(screen, 1, 0);
-    let actions = bei.handle(click(SCREEN, at, MouseButton::Left, None), &host);
+    let actions = press(&mut bei, &host, (at, MouseButton::Left, None));
     assert!(actions.is_empty(), "{actions:?}");
     assert!(bei.screen.is_some());
 }
@@ -119,16 +99,27 @@ fn bookmark_and_sort_buttons() {
     };
     // Its second button bookmarks the table.
     let at = button(screen, 1, 1);
-    let actions = bei.handle(click(SCREEN, at, MouseButton::Left, None), &host);
+    let actions = press(&mut bei, &host, (at, MouseButton::Left, None));
     assert!(matches!(actions.first(), Some(Action::Sound(_))));
-    assert_eq!(bei.marks.stacks.len(), 1);
+    assert_eq!(bei.marks.len(), 1);
     // Sorting again puts the bookmarked recipe first.
     let Some(screen) = &bei.screen else {
         unreachable!()
     };
     let [x, y, ..] = crate::recipes::layout::option(screen.options(), 1);
-    bei.handle(click(SCREEN, (x + 1.0, y + 1.0), MouseButton::Left, None), &host);
-    assert!(!bei.recipe_sort.craftable);
+    let actions = press(
+        &mut bei,
+        &host,
+        ((x + 1.0, y + 1.0), MouseButton::Left, None),
+    );
+    assert!(!bei.settings.sort.craftable);
+    let saved = actions.iter().any(|a| {
+        matches!(
+            a,
+            Action::SetConfig("recipe_sort_craftable", Value::Boolean(false))
+        )
+    });
+    assert!(saved, "{actions:?}");
     let _ = bei.over(&host, &host.main_inventory());
     let Some(screen) = &bei.screen else {
         unreachable!()
@@ -147,13 +138,10 @@ fn screen_follows_items_back_and_closes() {
         (x + w - 3.0, y + 3.0)
     });
     // An item outside the window isn't followed; inside it is.
-    let follow = |at| click(SCREEN, at, MouseButton::Right, Some(stack("oak_planks", 1)));
-    bei.handle(follow((1.0, 1.0)), &host);
-    assert_eq!(
-        bei.screen.as_ref().map(|s| s.view.mode),
-        Some(Mode::Making)
-    );
-    bei.handle(follow(inside), &host);
+    let follow = |at| (at, MouseButton::Right, Some(stack("oak_planks", 1)));
+    press(&mut bei, &host, follow((1.0, 1.0)));
+    assert_eq!(bei.screen.as_ref().map(|s| s.view.mode), Some(Mode::Making));
+    press(&mut bei, &host, follow(inside));
     assert_eq!(bei.screen.as_ref().map(|s| s.view.mode), Some(Mode::Using));
     let backspace = || key("key.keyboard.backspace", Modifiers::empty(), None);
     bei.handle(backspace(), &host);
@@ -181,10 +169,65 @@ fn title_click_shows_every_category() {
     };
     let width = host.width("c");
     let [x, y, ..] = screen.title_text(width);
-    bei.handle(click(SCREEN, (x + 1.0, y + 1.0), MouseButton::Left, None), &host);
+    press(
+        &mut bei,
+        &host,
+        ((x + 1.0, y + 1.0), MouseButton::Left, None),
+    );
     let Some(screen) = &bei.screen else {
         unreachable!()
     };
     assert_eq!(screen.view.mode, Mode::All);
     assert_eq!(screen.view.group().recipes, [0, 1]);
+}
+
+#[test]
+fn shift_wheel_turns_categories_and_the_bound_key_closes() {
+    let mut host = host();
+    let mut bei = bei("wheel");
+    let crafting = r#"{"title": "c", "icon": "crafting_table", "recipe_types": ["crafting"], "width": 116, "height": 54,
+        "slots": [{"role": "input", "x": 1, "y": 1, "grid": [3, 3]}, {"role": "output", "x": 95, "y": 19}]}"#;
+    let smelting = r#"{"title": "s", "icon": "stone", "recipe_types": ["smelting"], "width": 82, "height": 54,
+        "slots": [{"role": "input", "x": 1, "y": 1}, {"role": "output", "x": 61, "y": 19}]}"#;
+    bei.categories =
+        Categories::parse([("bei:crafting", crafting), ("bei:smelting", smelting)], []).0;
+    let mut recipes: Vec<Recipe> = (0..bei.index.len())
+        .filter_map(|i| bei.index.get(i).cloned())
+        .collect();
+    recipes.push(Recipe::new(
+        "minecraft:smelting",
+        vec![Slot::of(vec![stack("oak_planks", 1)])],
+        vec![Slot::of(vec![stack("stone", 1)])],
+    ));
+    bei.index = RecipeIndex::new(recipes);
+    host.inventory = "key.keyboard.i";
+    bei.handle(Event::Menu(menu("minecraft:crafting")), &host);
+    open(&mut bei, &host, "oak_planks", Mode::Using);
+    let Some(screen) = &bei.screen else {
+        unreachable!()
+    };
+    let [x, y, ..] = screen.rect;
+    let category = |bei: &Bei| bei.screen.as_ref().map(|s| s.view.category);
+    let wheel = |modifiers| {
+        Event::Scroll(Scroll {
+            region: SCREEN,
+            x: x + 4.0,
+            y: y + 4.0,
+            lines: 1.0,
+            modifiers,
+        })
+    };
+    bei.handle(wheel(Modifiers::empty()), &host);
+    assert_eq!(category(&bei), Some(0), "the wheel alone turns pages");
+    bei.handle(wheel(Modifiers::SHIFT), &host);
+    assert_eq!(category(&bei), Some(1), "up is back, wrapping around");
+    let Some(over) = bei.over(&host, &[]) else {
+        unreachable!()
+    };
+    assert!(over.hides_menu, "the menu hides behind the screen");
+    assert!(over.keys.iter().any(|k| k.key == "key.keyboard.i"));
+    bei.handle(key("key.keyboard.e", Modifiers::empty(), None), &host);
+    assert!(bei.screen.is_some(), "E isn't the inventory key any more");
+    bei.handle(key("key.keyboard.i", Modifiers::empty(), None), &host);
+    assert!(bei.screen.is_none(), "the bound key closes it");
 }

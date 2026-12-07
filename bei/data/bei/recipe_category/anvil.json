@@ -1,0 +1,57 @@
+{
+  "title": "block.minecraft.anvil",
+  "icon": "anvil",
+  "recipe_types": [
+    "minecraft:anvil"
+  ],
+  "width": 125,
+  "height": 38,
+  "order": 41,
+  "slots": [
+    {
+      "role": "input",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "role": "input",
+      "x": 50,
+      "y": 1,
+      "index": 1
+    },
+    {
+      "role": "output",
+      "x": 108,
+      "y": 1
+    }
+  ],
+  "widgets": [
+    {
+      "type": "sprite",
+      "sprite": "bei:recipe_plus_sign",
+      "x": 27,
+      "y": 3,
+      "width": 13,
+      "height": 13
+    },
+    {
+      "type": "sprite",
+      "sprite": "bei:recipe_arrow",
+      "x": 76,
+      "y": 1,
+      "width": 22,
+      "height": 16
+    },
+    {
+      "type": "text",
+      "text": "container.repair.cost",
+      "value": "cost",
+      "format": "integer",
+      "x": 123,
+      "y": 27,
+      "align": "right",
+      "color": "#80FF20",
+      "shadow": true
+    }
+  ]
+}

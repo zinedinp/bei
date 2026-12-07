@@ -2,16 +2,22 @@
 
 use pumpkin_mod_client::events::{Event, FieldKey, Key, Modifiers, Scroll};
 
+use super::keyboard::ENTER;
 use super::state::Bei;
 use super::{Action, Host};
+use crate::bookmarks::Mark;
 use crate::list::Arrow;
 use crate::recipes::screen::Mode;
+use crate::ui::group;
 
-/// Panel regions.
+/// Panel region groups: a region id is one of these with a part number
+/// above (`ui::group`).
 pub const LIST: u32 = 1;
 pub const MARKS: u32 = 2;
 pub const CONFIG: u32 = 3;
 pub const BOOKMARK_BUTTON: u32 = 4;
+pub const HISTORY: u32 = 5;
+pub const HISTORY_BUTTON: u32 = 6;
 pub const SCREEN: u32 = 10;
 
 impl Bei {
@@ -19,8 +25,16 @@ impl Bei {
     /// `language`, `recipes`) are the host side's.
     pub fn handle(&mut self, event: Event, host: &dyn Host) -> Vec<Action> {
         let mut actions = Vec::new();
+        let event = by_group(event);
+        if matches!(event, Event::Click(_)) {
+            // A click ends the keyboard selection (`GuiInputController.mousePressed`).
+            self.selected = None;
+        }
         match event {
             Event::Menu(info) => {
+                if let Some(key) = host.bound_key("key.inventory") {
+                    self.inventory_key = key;
+                }
                 let translate = |key: &str| host.tr(key, &[]);
                 self.layout = self
                     .layouts
@@ -34,6 +48,7 @@ impl Bei {
                 self.layout = None;
                 self.screen = None;
                 self.press = None;
+                self.selected = None;
             }
             Event::Resized(size) => {
                 if let Some(menu) = &mut self.menu {
@@ -42,7 +57,7 @@ impl Bei {
                 self.place();
             }
             Event::Click(click) if click.region == SCREEN => {
-                self.screen_click(&click, host, &mut actions);
+                self.screen_click(&click, host);
             }
             Event::Click(click) => self.overlay_click(&click),
             Event::Release(release) => self.release(&release, host, &mut actions),
@@ -72,6 +87,7 @@ impl Bei {
         let by = match key.key.as_str() {
             "key.keyboard.enter" | "key.keyboard.keypad.enter" => {
                 self.history.remember(&self.query);
+                self.select_first(actions);
                 return;
             }
             "key.keyboard.up" if alt => 1,
@@ -100,24 +116,49 @@ impl Bei {
         {
             return;
         }
+        let focused = self.focused_stack();
+        if focused.is_some() && self.navigate_key(key, actions) {
+            return;
+        }
         if self.screen.is_none() && self.overlay_key(key, actions) {
             return;
         }
         if self.screen_key(key) {
             return;
         }
-        let Some(stack) = &key.hovered else {
+        // A keyboard selection comes before the mouse (`IngredientFocusSource`).
+        let enter = focused.is_some() && ENTER.contains(&key.key.as_str());
+        let Some(stack) = focused.as_ref().or(key.hovered.as_ref()) else {
             return;
         };
-        if is(&keys.recipes) {
+        if is(&keys.recipes) || enter {
             self.show(stack, Mode::Making);
         } else if is(&keys.uses) {
             self.show(stack, Mode::Using);
         } else if is(&keys.bookmark) && self.settings.bookmarks {
-            if let Err(e) = self.marks.toggle(stack) {
+            if let Err(e) = self.marks.toggle(Mark::item(stack)) {
                 eprintln!("BEI: {e}");
             }
             self.marks_changed();
         }
+    }
+}
+
+/// `event` with the group of its region in place of the part.
+fn by_group(event: Event) -> Event {
+    match event {
+        Event::Click(mut click) => {
+            click.region = group(click.region);
+            Event::Click(click)
+        }
+        Event::Release(mut release) => {
+            release.region = release.region.map(group);
+            Event::Release(release)
+        }
+        Event::Scroll(mut scroll) => {
+            scroll.region = group(scroll.region);
+            Event::Scroll(scroll)
+        }
+        event => event,
     }
 }

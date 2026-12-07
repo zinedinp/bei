@@ -29,3 +29,8 @@ panic = "abort"
 lto = true
 codegen-units = 1
 opt-level = "s"
+
+# pumpkin-mod link: local checkouts. `pumpkin-mod unlink` removes this block.
+[patch."https://github.com/zinedinp/pumpkin-mod"]
+pumpkin-mod-client = { path = "../../../../../pumpkin-mod/guest/client" }
+# end of pumpkin-mod link

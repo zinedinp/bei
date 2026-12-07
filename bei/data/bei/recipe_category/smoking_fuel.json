@@ -1,0 +1,48 @@
+{
+  "title": "bei.category.smoking_fuel",
+  "icon": "smoker",
+  "recipe_types": [
+    "minecraft:smoking_fuel"
+  ],
+  "width": 153,
+  "height": 34,
+  "order": 33,
+  "slots": [
+    {
+      "role": "input",
+      "x": 1,
+      "y": 17
+    }
+  ],
+  "widgets": [
+    {
+      "type": "sprite",
+      "sprite": "bei:icons/flame_empty",
+      "x": 1,
+      "y": 0,
+      "width": 14,
+      "height": 14
+    },
+    {
+      "type": "progress",
+      "sprite": "bei:icons/flame",
+      "x": 1,
+      "y": 0,
+      "width": 14,
+      "height": 14,
+      "direction": "up",
+      "ticks_value": "burn_time",
+      "shrink": true
+    },
+    {
+      "type": "text",
+      "text": "bei.category.fuel.smelt_count",
+      "single": "bei.category.fuel.smelt_count.single",
+      "value": "smelt_count",
+      "x": 87,
+      "y": 13,
+      "align": "center",
+      "color": "#808080"
+    }
+  ]
+}

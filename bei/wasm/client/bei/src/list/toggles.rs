@@ -18,6 +18,8 @@ impl Toggles {
     pub const HIDE_UNTIL_SEARCH: Self = Self(1 << 3);
     /// `isEditModeEnabled`, as an option.
     pub const EDIT_MODE: Self = Self(1 << 4);
+    /// `lookupHistoryEnabled`.
+    pub const HISTORY: Self = Self(1 << 5);
 
     #[must_use]
     pub const fn contains(self, flag: Self) -> bool {

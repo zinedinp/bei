@@ -5,17 +5,19 @@ use pumpkin_mod_client::panel::{CycleOp, ItemOp, Op, TextOp};
 use pumpkin_mod_client::panel_builder::rect;
 use pumpkin_mod_client::types;
 
+use super::index::RecipeIndex;
 use super::{Recipe, Slot};
 use crate::categories::{Category, Role};
 use crate::layouts::{crafting_index, place_in_grid, shapeless_size};
 use crate::text::{Lang, amount, percent};
-use crate::ui::{Panel, SLOT_HOVER};
+use crate::ui::Panel;
 use crate::units::px;
 
-/// Over inputs the player lacks.
+/// `GuiColor.RECIPE_TRANSFER_MISSING_SLOT_HIGHLIGHT`.
 const MISSING: u32 = 0x66FF_0000;
 
-/// A slot of the recipe, placed relative to the category's corner.
+/// A slot of the recipe, placed relative to the category's corner; a
+/// `render_only` slot's `index` is its spec's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Placed {
     pub x: f32,
@@ -25,14 +27,43 @@ pub struct Placed {
     pub index: usize,
 }
 
+/// A recipe as the screen draws it.
+#[derive(Clone, Copy)]
+pub struct RecipeView<'a> {
+    pub category: &'a Category,
+    pub recipe: &'a Recipe,
+    /// What `render_only` slots list.
+    pub index: &'a RecipeIndex,
+    /// The category's corner on the screen.
+    pub at: (f32, f32),
+}
+
+/// The inputs the player lacks and the `+` region that shows them while
+/// hovered (`RecipeTransferErrorMissingSlots.showError`).
+#[derive(Clone, Copy, Debug)]
+pub struct Lacking<'a> {
+    pub inputs: &'a [usize],
+    pub plus: u32,
+}
+
 /// Where each of the recipe's slots goes in `category`.
 #[must_use]
 pub fn place(category: &Category, recipe: &Recipe) -> Vec<Placed> {
     let mut out = Vec::new();
-    for spec in &category.slots {
+    for (n, spec) in category.slots.iter().enumerate() {
         let count_ = match spec.role {
             Role::Input => recipe.inputs.len(),
             Role::Output => recipe.outputs.len(),
+            Role::RenderOnly => {
+                out.push(Placed {
+                    x: spec.x,
+                    y: spec.y,
+                    big: spec.big,
+                    role: spec.role,
+                    index: n,
+                });
+                continue;
+            }
         };
         let at = |i: usize, column: usize, row: usize| Placed {
             x: spec.x + px(column) * 18.0,
@@ -77,10 +108,14 @@ fn grid_cells(grid: (usize, usize), recipe: &Recipe, inputs: usize) -> Vec<usize
 
 /// The slot `placed` points at.
 #[must_use]
-pub fn slot<'a>(recipe: &'a Recipe, placed: &Placed) -> Option<&'a Slot> {
+pub fn slot<'a>(view: &RecipeView<'a>, placed: &Placed) -> Option<&'a Slot> {
     match placed.role {
-        Role::Input => recipe.inputs.get(placed.index),
-        Role::Output => recipe.outputs.get(placed.index),
+        Role::Input => view.recipe.inputs.get(placed.index),
+        Role::Output => view.recipe.outputs.get(placed.index),
+        Role::RenderOnly => {
+            let spec = view.category.slots.get(placed.index)?;
+            view.index.list(spec.recipe_type.as_deref()?)
+        }
     }
 }
 
@@ -98,31 +133,43 @@ pub fn slot_lines(lang: &dyn Lang, slot: &Slot) -> Vec<String> {
     lines.into_iter().map(|l| format!("§7{l}")).collect()
 }
 
-/// Draws `recipe` at `(ox, oy)` with slot regions `region`; `missing` inputs get a red wash.
+/// Draws `view` with slot regions as parts of `region`: each filled slot
+/// lights up under the mouse as `RecipeSlot.draw` does; `lacking` inputs get
+/// a red wash over them while the `+` is hovered.
 pub fn draw(
     b: &mut Panel,
     region: u32,
     lang: &dyn Lang,
-    category: &Category,
-    recipe: &Recipe,
-    (ox, oy): (f32, f32),
-    missing: &[usize],
+    view: &RecipeView,
+    lacking: Option<Lacking>,
 ) {
+    let RecipeView {
+        category,
+        recipe,
+        at: (ox, oy),
+        ..
+    } = *view;
     for widget in &category.widgets {
         widgets::draw_widget(b, lang, widget, recipe, (ox, oy), category.width);
     }
     slot_backgrounds(b, category, recipe, (ox, oy));
     for placed in place(category, recipe) {
         let (x, y) = (ox + placed.x, oy + placed.y);
-        let Some(slot) = slot(recipe, &placed) else {
+        let Some(slot) = slot(view, &placed).filter(|s| !s.is_empty()) else {
             continue;
         };
-        if placed.role == Role::Input && missing.contains(&placed.index) {
-            b.fill(rect(x, y, 16.0, 16.0), MISSING);
+        let mut extra = slot_lines(lang, slot);
+        let spec = category.slots.get(placed.index);
+        let note = spec
+            .filter(|_| placed.role == Role::RenderOnly)
+            .and_then(|s| s.note.as_deref());
+        if let Some(note) = note {
+            extra.insert(0, format!("§6§o{}", lang.tr(note, &[])));
         }
-        let extra = slot_lines(lang, slot);
+        let part = b.part(region);
+        let bounds = [x, y, 16.0, 16.0];
+        b.highlight(Some(part), bounds, false);
         match slot.stacks.as_slice() {
-            [] => {}
             [stack] => {
                 b.op(Op::Item(ItemOp {
                     stack: stack.clone(),
@@ -144,9 +191,6 @@ pub fn draw(
                 }));
             }
         }
-        if !slot.is_empty() {
-            b.region(region, rect(x, y, 16.0, 16.0), true, Some(SLOT_HOVER));
-        }
         // A range replaces the count (`1-3`).
         if let Some((lo, hi)) = slot.amount {
             b.op(text(
@@ -158,6 +202,16 @@ pub fn draw(
                 types::Align::Right,
             ));
         }
+        b.highlight(Some(part), bounds, true);
+        if let Some(lacking) = lacking
+            && placed.role == Role::Input
+            && lacking.inputs.contains(&placed.index)
+        {
+            b.hover(lacking.plus, true, |b| {
+                b.fill(rect(x, y, 16.0, 16.0), MISSING);
+            });
+        }
+        b.region(part, rect(x, y, 16.0, 16.0), true);
     }
 }
 
@@ -186,9 +240,14 @@ fn slot_backgrounds(b: &mut Panel, category: &Category, recipe: &Recipe, (ox, oy
             let len = match spec.role {
                 Role::Input => recipe.inputs.len(),
                 Role::Output => recipe.outputs.len(),
+                Role::RenderOnly => spec.index + 1,
             };
             let columns = spec.columns.max(1);
-            (columns, len.saturating_sub(spec.index).min(columns * spec.rows.max(1)))
+            (
+                columns,
+                len.saturating_sub(spec.index)
+                    .min(columns * spec.rows.max(1)),
+            )
         };
         for i in 0..cells {
             let x = ox + spec.x + px(i % columns) * 18.0;

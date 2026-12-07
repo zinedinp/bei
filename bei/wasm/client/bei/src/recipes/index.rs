@@ -4,7 +4,7 @@ use std::collections::HashMap;
 
 use pumpkin_mod_client::stack::ItemStack;
 
-use super::{Recipe, Slot};
+use super::{Recipe, RecipeKey, Slot};
 use crate::stacks::same;
 
 #[derive(Default)]
@@ -12,6 +12,8 @@ pub struct RecipeIndex {
     recipes: Vec<Recipe>,
     by_output: HashMap<String, Vec<usize>>,
     by_input: HashMap<String, Vec<usize>>,
+    /// The first input of every recipe of a type, for `render_only` slots.
+    lists: HashMap<String, Slot>,
 }
 
 impl RecipeIndex {
@@ -35,7 +37,33 @@ impl RecipeIndex {
             recipes,
             by_output,
             by_input,
+            lists: HashMap::new(),
         }
+    }
+
+    /// Collects the slots `render_only` slots of `types` show: the first
+    /// stack of the first input of each recipe of the type, in order.
+    #[must_use]
+    pub fn with_lists<'a>(mut self, types: impl IntoIterator<Item = &'a str>) -> Self {
+        for recipe_type in types {
+            if self.lists.contains_key(recipe_type) {
+                continue;
+            }
+            let stacks = self
+                .recipes
+                .iter()
+                .filter(|r| r.recipe_type == recipe_type)
+                .filter_map(|r| r.inputs.first()?.stacks.first().cloned())
+                .collect();
+            self.lists.insert(recipe_type.to_owned(), Slot::of(stacks));
+        }
+        self
+    }
+
+    /// What a `render_only` slot of `recipe_type` shows.
+    #[must_use]
+    pub fn list(&self, recipe_type: &str) -> Option<&Slot> {
+        self.lists.get(recipe_type).filter(|s| !s.is_empty())
     }
 
     #[must_use]
@@ -63,6 +91,12 @@ impl RecipeIndex {
     #[must_use]
     pub fn using(&self, stack: &ItemStack) -> Vec<usize> {
         self.find(&self.by_input, stack, |r| &r.inputs)
+    }
+
+    /// The recipe `key` names.
+    #[must_use]
+    pub fn by_key(&self, key: &RecipeKey) -> Option<usize> {
+        self.recipes.iter().position(|r| key.matches(r))
     }
 
     /// The recipes of `recipe_type`: a catalyst's uses list them all.

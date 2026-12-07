@@ -1,0 +1,39 @@
+{
+  "title": "bei.category.grindstone",
+  "icon": "grindstone",
+  "recipe_types": [
+    "minecraft:grindstone"
+  ],
+  "width": 73,
+  "height": 52,
+  "order": 42,
+  "slots": [
+    {
+      "role": "input",
+      "x": 1,
+      "y": 1
+    },
+    {
+      "role": "input",
+      "x": 1,
+      "y": 24,
+      "index": 1
+    },
+    {
+      "role": "output",
+      "x": 52,
+      "y": 13,
+      "big": true
+    }
+  ],
+  "widgets": [
+    {
+      "type": "sprite",
+      "sprite": "bei:recipe_arrow",
+      "x": 20,
+      "y": 12,
+      "width": 22,
+      "height": 16
+    }
+  ]
+}

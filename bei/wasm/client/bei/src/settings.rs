@@ -3,6 +3,7 @@
 use pumpkin_mod_client::config::Value;
 
 use crate::list::toggles::Toggles;
+use crate::recipes::order::Sort;
 
 /// How a search prefix counts (`@` mod, `#` tag, `$` tooltip, `%` tab, `&` id).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,6 +55,13 @@ pub enum CheatMode {
     /// Creative slots in creative, else `/give` where the server allows it.
     Give,
 }
+
+/// The saved switches and their options.
+pub const SWITCHES: [(Toggles, &str); 3] = [
+    (Toggles::EDIT_MODE, "edit_mode"),
+    (Toggles::HIDE_UNTIL_SEARCH, "hide_when_not_searching"),
+    (Toggles::HISTORY, "lookup_history"),
+];
 
 /// A key option left unbound (vanilla's `InputConstants.UNKNOWN`).
 pub const UNBOUND: &str = "key.keyboard.unknown";
@@ -113,10 +121,13 @@ pub struct Settings {
     /// At most this many columns.
     pub columns: usize,
     pub bookmarks: bool,
-    /// Cheat mode to start with; the config button toggles it.
+    /// Cheat mode; the config button and its key save it.
     pub cheat: CheatMode,
-    /// `EDIT_MODE` and `HIDE_UNTIL_SEARCH` to start with; keys and the config button toggle them.
+    /// `EDIT_MODE`, `HIDE_UNTIL_SEARCH` and `HISTORY` as saved; keys and
+    /// the buttons toggle and save them.
     pub start: Toggles,
+    /// The recipe screen's sort options (JEI's `recipeSorterStages`).
+    pub sort: Sort,
     /// The resource categories: ores, drops and trades.
     pub resources: bool,
     pub search: SearchModes,
@@ -131,6 +142,7 @@ impl Default for Settings {
             bookmarks: true,
             cheat: CheatMode::Off,
             start: Toggles::NONE,
+            sort: Sort::default(),
             resources: true,
             search: SearchModes::default(),
             keys: Keys::default(),
@@ -168,10 +180,14 @@ impl Settings {
             } else {
                 CheatMode::Off
             },
-            start: start(
-                flag("edit_mode", false),
-                flag("hide_when_not_searching", false),
-            ),
+            start: SWITCHES
+                .into_iter()
+                .filter(|&(_, id)| flag(id, false))
+                .fold(Toggles::NONE, |start, (toggle, _)| start | toggle),
+            sort: Sort {
+                bookmarks: flag("recipe_sort_bookmarks", d.sort.bookmarks),
+                craftable: flag("recipe_sort_craftable", d.sort.craftable),
+            },
             resources: flag("resources", d.resources),
             search: SearchModes {
                 mod_name: mode("search_mod", d.search.mod_name),
@@ -198,14 +214,6 @@ impl Settings {
     }
 }
 
-/// The switches the options start.
-fn start(edit_mode: bool, hide_until_search: bool) -> Toggles {
-    let mut start = Toggles::NONE;
-    start.set(Toggles::EDIT_MODE, edit_mode);
-    start.set(Toggles::HIDE_UNTIL_SEARCH, hide_until_search);
-    start
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -214,10 +222,11 @@ mod tests {
     fn options_override_defaults() {
         let get = |id: &str| match id {
             "columns" => Some(Value::Integer(7)),
-            "enabled" => Some(Value::Boolean(false)),
+            "enabled" | "recipe_sort_craftable" => Some(Value::Boolean(false)),
             "cheat" => Some(Value::Text("give".into())),
             "search_tag" => Some(Value::Text("enabled".into())),
             "key_uses" => Some(Value::Text("key.keyboard.y".into())),
+            "lookup_history" => Some(Value::Boolean(true)),
             _ => None,
         };
         let s = Settings::read(&get);
@@ -228,6 +237,8 @@ mod tests {
         assert_eq!(s.search.id, PrefixMode::Disabled);
         assert_eq!(s.keys.uses, "key.keyboard.y");
         assert_eq!(s.keys.recipes, "key.keyboard.r");
+        assert_eq!(s.start, Toggles::HISTORY);
+        assert!(s.sort.bookmarks && !s.sort.craftable);
         assert_eq!(Settings::read(&|_| None), Settings::default());
     }
 }

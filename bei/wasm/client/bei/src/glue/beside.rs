@@ -1,17 +1,21 @@
 //! The overlay beside the menu, built from the state (JEI's
 //! `IngredientListOverlay` and `BookmarkOverlay`): the list, the search bar
-//! and the config button on the right, the bookmarks and their button on
-//! the left.
+//! and the config button on the right, the bookmarks, the lookup history
+//! and their buttons on the left.
 
 use pumpkin_mod_client::panel::{Content, KeyWhen};
 use pumpkin_mod_client::stack::ItemStack;
 
-use super::events::{BOOKMARK_BUTTON, CONFIG, LIST, MARKS};
-use super::state::{Bei, Press};
+use super::events::{BOOKMARK_BUTTON, CONFIG, HISTORY, HISTORY_BUTTON, LIST, MARKS};
+use super::keyboard::KEYS;
+use super::state::{Bei, Grid, Press};
+use crate::bookmarks::{Mark, RecipeMark};
 use crate::list::button::{self, BOOKMARKS_OFF, BOOKMARKS_ON, CONFIG_CHEAT, Look};
+use crate::list::button::{HISTORY_OFF, HISTORY_ON};
 use crate::list::toggles::Toggles;
-use crate::list::{self, Arrow, Hidden, Shown, search_bar, tips};
+use crate::list::{self, Arrow, Hidden, Page, Shown, search_bar, tips};
 use crate::settings::Keys;
+use crate::stacks::split_id;
 use crate::text::Lang;
 use crate::ui::Panel;
 
@@ -30,11 +34,35 @@ impl Bei {
         lines
     }
 
-    /// The page button held down on the list (`marks` false) or the bookmarks.
-    fn held(&self, marks: bool) -> Option<Arrow> {
+    /// The page button of `grid` held down.
+    fn held(&self, grid: Grid) -> Option<Arrow> {
         match self.press {
-            Some(Press::Arrow { marks: m, arrow }) if m == marks => Some(arrow),
+            Some(Press::Arrow { grid: g, arrow }) if g == grid => Some(arrow),
             _ => None,
+        }
+    }
+
+    /// "Recipe By" a mod other than the stack's (`RecipeBookmarkElement.getTooltip`).
+    fn recipe_by(&self, lang: &dyn Lang, mark: &RecipeMark) -> Option<String> {
+        let (namespace, _) = split_id(mark.key.id.as_deref()?);
+        (mark.output && namespace != split_id(&mark.stack.id).0).then(|| {
+            let name = self.namespace_mod_name(namespace);
+            format!("§7{}", lang.tr("bei.tooltip.recipe.by", &[name]))
+        })
+    }
+
+    /// A bookmark or history entry as shown.
+    fn mark_shown(&self, lang: &dyn Lang, mark: &Mark, edit: &[String]) -> Shown {
+        let stack = mark.stack().clone();
+        let mut extra = self.extra(&stack, edit);
+        if let Mark::Recipe(recipe) = mark {
+            extra.splice(0..0, self.recipe_by(lang, recipe));
+        }
+        Shown {
+            stack,
+            extra,
+            hidden: Hidden::default(),
+            recipe: mark.recipe().is_some(),
         }
     }
 
@@ -44,12 +72,16 @@ impl Bei {
         if !self.settings.enabled || self.menu.is_none() || self.screen.is_some() {
             return None;
         }
-        let mut b = Panel::new();
+        let mut b = self.panel();
         self.keys(&mut b);
         let edit = tips::edit_mode(lang);
         if self.list_shown() {
-            let held = self.held(false);
-            list::draw(&mut b, LIST, &self.list, (self.found.len(), held), |i| {
+            let page = Page {
+                count: self.found.len(),
+                held: self.held(Grid::List),
+                focused: self.focused(),
+            };
+            list::draw(&mut b, LIST, &self.list, page, |i| {
                 let stack = self.listed(i)?.clone();
                 let hidden = if self.hidden.editing {
                     self.hidden.modes(&stack)
@@ -61,6 +93,7 @@ impl Bei {
                     stack,
                     extra,
                     hidden,
+                    recipe: false,
                 })
             });
         }
@@ -71,21 +104,33 @@ impl Bei {
         }
         self.config_button(&mut b, lang);
         if self.marks_displayed() {
-            let marks = &self.marks.stacks;
-            let held = self.held(true);
-            list::draw(&mut b, MARKS, &self.marks_grid, (marks.len(), held), |i| {
-                let stack = marks.get(i)?.clone();
-                let extra = self.extra(&stack, &edit);
-                Some(Shown {
-                    stack,
-                    extra,
-                    hidden: Hidden::default(),
-                })
+            let marks = &self.marks.marks;
+            let page = Page {
+                count: marks.len(),
+                held: self.held(Grid::Marks),
+                focused: None,
+            };
+            list::draw(&mut b, MARKS, &self.marks_grid, page, |i| {
+                Some(self.mark_shown(lang, marks.get(i)?, &edit))
             });
+        }
+        if self.lookups_displayed() {
+            let lookups = &self.lookups.marks;
+            let page = Page {
+                count: lookups.len(),
+                held: self.held(Grid::Lookups),
+                focused: None,
+            };
+            let grid = &self.lookups_grid;
+            list::draw(&mut b, HISTORY, grid, page, |i| {
+                Some(self.mark_shown(lang, lookups.get(i)?, &edit))
+            });
+            list::history_line(&mut b, grid.background());
         }
         if self.settings.bookmarks {
             self.bookmark_button(&mut b, lang);
         }
+        self.history_button(&mut b, lang);
         Some(b.build())
     }
 
@@ -116,6 +161,12 @@ impl Bei {
         if self.settings.bookmarks {
             b.key(&keys.bookmark, false, KeyWhen::OverItem);
         }
+        if self.focused().is_some() {
+            let lookups = [&keys.recipes, &keys.uses, &keys.bookmark];
+            for key in KEYS.into_iter().chain(lookups.map(String::as_str)) {
+                b.key(key, false, KeyWhen::Always);
+            }
+        }
     }
 
     /// `ConfigButtonController`: Control+click toggles cheat mode.
@@ -124,11 +175,7 @@ impl Bei {
         if area.is_empty() {
             return;
         }
-        let look = if matches!(self.press, Some(Press::Config { .. })) {
-            Look::Held
-        } else {
-            Look::Enabled
-        };
+        let look = Look::of(true, matches!(self.press, Some(Press::Config { .. })));
         let icon = if self.on(Toggles::CHEATING) {
             CONFIG_CHEAT
         } else {
@@ -142,6 +189,7 @@ impl Bei {
             room: self.list.has_room(),
             waiting: self.waiting(),
             toggles: self.toggles,
+            cheat_key: Keys::bound(&self.settings.keys.toggle_cheat_mode),
         };
         b.tooltip(area.rect(), tips::config(lang, &state));
     }
@@ -153,13 +201,10 @@ impl Bei {
             return;
         }
         let on = self.shown() && self.on(Toggles::BOOKMARKS);
-        let look = if self.press == Some(Press::BookmarkButton) {
-            Look::Held
-        } else if on {
-            Look::On
-        } else {
-            Look::Enabled
-        };
+        let look = Look::of(
+            true,
+            on || matches!(self.press, Some(Press::BookmarkButton)),
+        );
         button::draw(
             b,
             BOOKMARK_BUTTON,
@@ -170,5 +215,23 @@ impl Bei {
         let key = Keys::bound(&self.settings.keys.bookmark);
         let lines = tips::bookmarks(lang, on, self.marks_grid.has_room(), key);
         b.tooltip(area.rect(), lines);
+    }
+
+    /// `LookupHistoryButtonController`: shows or hides the lookup history.
+    fn history_button(&self, b: &mut Panel, lang: &dyn Lang) {
+        let area = self.history_button;
+        if area.is_empty() {
+            return;
+        }
+        let on = self.on(Toggles::HISTORY);
+        let look = Look::of(true, on || matches!(self.press, Some(Press::HistoryButton)));
+        button::draw(
+            b,
+            HISTORY_BUTTON,
+            area,
+            look,
+            if on { HISTORY_ON } else { HISTORY_OFF },
+        );
+        b.tooltip(area.rect(), tips::history(lang, on));
     }
 }

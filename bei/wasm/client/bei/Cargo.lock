@@ -41,7 +41,6 @@ dependencies = [
 [[package]]
 name = "pumpkin-mod-client"
 version = "0.2.0"
-source = "git+https://github.com/zinedinp/pumpkin-mod?branch=main#28f8a39f2b0a7ee185c3705ab8fdb3570b632a3c"
 dependencies = [
  "wit-bindgen",
 ]

@@ -25,7 +25,7 @@ bei/
   wasm/client/bei/                     the client module (Rust, built to bei.wasm)
 ```
 
-The client module holds BEI's logic: the list, the search, bookmarks, edit mode, the recipe index, the recipe screen, transfer and cheat mode. It runs in Melon as a WASM component against Melon's client mod API (`pumpkin-mod/wit/client`) and draws through its panels. Melon only offers the data: items with their search texts, recipes, ore placements, loot tables and trades.
+The client module holds BEI's logic: the list, the search, bookmarks, edit mode, the recipe index, the recipe screen, transfer and cheat mode. It runs in Melon as a WASM component against Melon's client mod API (`pumpkin-mod/wit/client`) and draws through its panels. Melon only offers the data: items with their search texts, recipes, item uses (fuels, compostables, anvil and grindstone uses), ore placements, loot tables and trades.
 
 ## Building
 
@@ -52,9 +52,11 @@ cargo test
 | Ctrl+F | Search |
 | R / U | Recipes / uses of the item under the mouse (or a click / right click on a list item) |
 | A | Bookmark the item under the mouse; a click on a bookmark shows its recipes, a right click its uses, a drag moves it |
+| Enter (in the search) | Select the first item of the list; the arrow keys and Tab move the selection, R, U, A and Enter act on it, Ctrl+F goes back to the search |
 | Backspace | Back to the previous recipe page |
 | Page Up / Page Down | Previous / next page; with Shift, the category |
-| E | Close the recipe screen |
+| Mouse wheel (on the recipe screen) | Previous / next page; with Shift, the category |
+| Inventory key (E) | Close the recipe screen; follows its binding in the controls |
 
 All keys can be rebound in the options. The search works like JEI's:
 
@@ -75,7 +77,15 @@ Prefixes search one field:
 
 Each prefix can be set to always searched, only with its prefix, or off. Alt+Up and Alt+Down step through earlier searches.
 
-The button right of the search field holds the overlay toggles like JEI's: Ctrl+click turns cheat mode on or off, Ctrl+right click hides the list until you search. The button bottom left shows or hides the bookmarks. Edit mode is an option (or a key, unbound by default): in it Ctrl+click hides or shows an item, Ctrl+right click every variant of it. Hidden items are kept in `config/bei/hidden.json`, bookmarks in `config/bei/bookmarks.json`.
+The button right of the search field holds the overlay toggles like JEI's: a click opens the config screen, Ctrl+click turns cheat mode on or off, Ctrl+right click hides the list until you search. The button bottom left shows or hides the bookmarks. Edit mode is an option (or a key, unbound by default): in it Ctrl+click hides or shows an item, Ctrl+right click every variant of it.
+
+These switches are saved as their options, as JEI saves its config: cheat mode, edit mode, hide until searching, the lookup history and the recipe screen's two sort buttons. Unlike JEI, cheat mode and edit mode stay on across sessions too.
+
+The bookmark button beside a recipe bookmarks the recipe itself. It shows as its output with a small bookmark mark, and a click on it opens that recipe.
+
+The button right of the bookmark button shows the lookup history under the bookmarks: the items and recipes you looked up last, newest first. It is off at first, as in JEI; the button saves its state as the option "Lookup history".
+
+Hidden items are kept in `config/bei/hidden.json`, bookmarks in `config/bei/bookmarks.json`, the lookup history in `config/bei/lookup_history.json`.
 
 ## Options
 
@@ -84,9 +94,11 @@ The button right of the search field holds the overlay toggles like JEI's: Ctrl+
 | Item list | Shows the list beside menus. |
 | Columns | How many columns the list has at most. |
 | Bookmarks | Shows the bookmark list on the left. |
-| Cheat mode | Give: a click on the list gives the item. In creative this goes through the inventory, elsewhere through `/give` where the server allows it. A click or right click gives one, Shift+click or a middle click a full stack. |
+| Lookup history | Shows the lookup history under the bookmarks from the start. |
+| Cheat mode | Give: a click on the list gives the item. In the creative inventory it goes onto the mouse as in JEI, elsewhere in creative into the inventory, otherwise through `/give` where the server allows it. A click or right click gives one, Shift+click or a middle click a full stack. |
 | Edit mode | Ctrl+click hides items from the list. |
 | Hide until searching | The list stays hidden while the search is empty. |
+| Bookmarked recipes first, Craftable recipes first | How the recipe screen sorts; its sort buttons switch and save them. |
 | Ores, drops and trades | The JER categories on or off. |
 | Search | The mode of each prefix. |
 | Keys | Every key above. |
@@ -191,15 +203,17 @@ A category is one tab of the recipe screen. It lays out every recipe of its type
 
 | Field | Effect |
 | --- | --- |
-| `role` | `input` or `output`. |
+| `role` | `input`, `output` or `render_only`: JEI's render-only slot, showing the first input of every recipe of its `recipe_type` (a furnace's fuels) instead of the recipe's own. |
 | `index` | The first input or output this slot shows (default 0). |
 | `x`, `y` | The top left corner of the 18x18 slot (the item sits 1 pixel in). |
 | `columns`, `rows` | A block of consecutive slots, starting at `index`. |
 | `grid` | `[width, height]`: a crafting grid; every cell gets a background. A 3x3 grid places recipes as JEI does (a recipe one wide or high in the middle column or row, a shapeless one in the smallest square that holds it); other grids as vanilla's crafting grid. |
 | `big` | The 26x26 output background instead of the 18x18 one. |
 | `frame` | `true` or `false`: this slot's background whatever `slot_frames` says. |
+| `recipe_type` | A `render_only` slot's recipe type. |
+| `note` | A translation key heading the slot's tooltip lines in gold italics, as JEI's "Any Fuel". |
 
-A slot with several items cycles through them once a second; Shift stops it. Drops carry a chance, an amount range and notes; these show in the slot's tooltip, and a range replaces the count. Inputs the player lacks get a red wash when the open menu can make the recipe.
+A slot with several items cycles through them once a second; Shift stops it. Drops carry a chance, an amount range and notes; these show in the slot's tooltip, and a range replaces the count. The slot under the mouse gets vanilla's slot highlight. Inputs the player lacks get a red wash while the mouse is on the recipe's `+` button, when the open menu can make the recipe.
 
 #### Widgets
 
@@ -207,8 +221,8 @@ A slot with several items cycles through them once a second; Shift stops it. Dro
 | --- | --- | --- |
 | `texture` | `texture`, `x`, `y`, `u`, `v`, `width`, `height`, `texture_width`/`texture_height` (default 256) | A part of a texture, as vanilla's `blit`. |
 | `sprite` | `sprite`, `x`, `y`, `width`, `height` | A GUI sprite. |
-| `progress` | `sprite`, `x`, `y`, `width`, `height`, `direction` (`right`/`up`/`left`/`down`), `ticks` or `ticks_value` | A sprite that fills over that many ticks, then starts over. |
-| `text` | `text`, `x`, `y`, `value`, `divide` (default 1), `format` (`plain`/`integer`/`float`), `hide_zero`, `align` (`left`/`center`/`right`), `color` (default `#404040`), `shadow` | A translated text; `%s` takes the recipe's value, divided by `divide`: up to two decimals, cut to a whole number, or always with a decimal (`1.0`, as Java writes floats). Without the value, or with `hide_zero` while it is zero or less, the text is left out. |
+| `progress` | `sprite`, `x`, `y`, `width`, `height`, `direction` (`right`/`up`/`left`/`down`), `ticks` or `ticks_value`, `shrink`, `steps` | A sprite that fills over that many ticks, then starts over. With `shrink` it empties instead (JEI's burning flame); `steps` lists the lengths it jumps through, each for an equal share of the ticks (JEI's brewing bubbles). |
+| `text` | `text`, `x`, `y`, `value`, `divide` (default 1), `format` (`plain`/`integer`/`float`), `hide_zero`, `fallback`, `single`, `align` (`left`/`center`/`right`), `color` (default `#404040`), `shadow` | A translated text; `%s` takes the recipe's value, divided by `divide`: up to two decimals, cut to a whole number, or always with a decimal (`1.0`, as Java writes floats). Without the value, `%s` takes `fallback`, or without one the text is left out; with `hide_zero` it is left out while the value is zero or less. `single` is the text instead while the value is 1 ("Smelts 1 item"). |
 | `graph` | `x`, `y`, `width`, `height`, `color` (default `#3FA0FF`) | The recipe's graph as columns, its range below; the tooltip names the y and value under the mouse. |
 | `entity` | `x`, `y`, `width`, `height` | The recipe's entity turning toward the mouse with its name beside it; only the name when the box is lower than 16 pixels. |
 | `shapeless` | `x`, `y` (default the top right corner), `sprite` (default `bei:icons/shapeless_icon_v2`) | JEI's 8x8 marker, shown only for a crafting recipe without a shape, with a tooltip. |
@@ -218,6 +232,10 @@ Values that recipes carry:
 | Recipe type | Values |
 | --- | --- |
 | `minecraft:smelting`, `blasting`, `smoking`, `campfire_cooking` | `cooking_time` (ticks), `experience` |
+| `minecraft:brewing` | `brewing_steps`: the fewest brews from a water bottle, when it leads there |
+| `minecraft:smelting_fuel`, `smoking_fuel`, `blasting_fuel` | `burn_time` (ticks), `smelt_count`: how many 200 tick recipes it cooks at that furnace's speed |
+| `minecraft:compostable` | `chance`: whole percent, rounded down |
+| `minecraft:anvil` | `cost`: the level cost |
 | `melon:trading` | `level` (not for the wandering trader), `max_uses`, `xp` |
 
 #### Recipe types
@@ -229,6 +247,10 @@ Values that recipes carry:
 | `minecraft:stonecutting` | Stonecutter. |
 | `minecraft:smithing` | Smithing transform and trim. |
 | `minecraft:brewing` | Potion brewing: inputs ingredient, then the potion. |
+| `minecraft:smelting_fuel`, `smoking_fuel`, `blasting_fuel` | Fuels with their burn time in a furnace, smoker and blast furnace. |
+| `minecraft:compostable` | Items a composter takes, with their chance. |
+| `minecraft:anvil` | Repairs and enchanted books: left, right, result. A use whose levels cost differently comes as one recipe per level. |
+| `minecraft:grindstone` | Repairs and disenchanting: top, bottom, result. |
 | `melon:world_gen` | Ores: blocks per chunk at each y, as a graph. |
 | `melon:block_drops` | Loot tables of blocks; the input is the block. |
 | `melon:mob_drops` | Loot tables of entities; the input is the spawn egg, the entity is the mob. |

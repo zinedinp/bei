@@ -54,7 +54,8 @@
       "width": 14,
       "height": 14,
       "direction": "up",
-      "ticks": 300
+      "ticks": 300,
+      "shrink": true
     },
     {
       "type": "text",

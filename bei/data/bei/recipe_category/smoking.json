@@ -14,6 +14,13 @@
       "y": 1
     },
     {
+      "role": "render_only",
+      "x": 1,
+      "y": 37,
+      "recipe_type": "minecraft:smoking_fuel",
+      "note": "bei.tooltip.recipe.any_fuel"
+    },
+    {
       "role": "output",
       "x": 61,
       "y": 19,
@@ -21,14 +28,6 @@
     }
   ],
   "widgets": [
-    {
-      "type": "sprite",
-      "sprite": "bei:slot",
-      "x": 0,
-      "y": 36,
-      "width": 18,
-      "height": 18
-    },
     {
       "type": "sprite",
       "sprite": "bei:recipe_arrow",
@@ -62,7 +61,8 @@
       "width": 14,
       "height": 14,
       "direction": "up",
-      "ticks": 300
+      "ticks": 300,
+      "shrink": true
     },
     {
       "type": "text",

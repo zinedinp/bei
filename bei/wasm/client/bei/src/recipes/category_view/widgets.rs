@@ -80,6 +80,8 @@ pub(super) fn draw_widget(
             direction: dir,
             ticks,
             ticks_value,
+            shrink,
+            steps,
         } => {
             let total = ticks_value
                 .as_deref()
@@ -91,6 +93,8 @@ pub(super) fn draw_widget(
                 rect: rect(ox + x, oy + y, *width, *height),
                 direction: direction(*dir),
                 ticks: u32::try_from(count(total).max(1)).unwrap_or(u32::MAX),
+                shrink: *shrink,
+                steps: steps.clone(),
             }));
         }
         Widget::Text {
@@ -143,6 +147,8 @@ fn text_of(lang: &dyn Lang, widget: &Widget, recipe: &Recipe) -> Option<String> 
         divide,
         format,
         hide_zero,
+        fallback,
+        single,
         ..
     } = widget
     else {
@@ -151,8 +157,19 @@ fn text_of(lang: &dyn Lang, widget: &Widget, recipe: &Recipe) -> Option<String> 
     let Some(name) = value.as_deref() else {
         return Some(lang.tr(key, &[]));
     };
-    let value = recipe.value(name).filter(|&v| !hide_zero || v > 0.0)?;
-    Some(lang.tr(key, &[format.show(value / divide.max(f32::EPSILON))]))
+    let Some(value) = recipe.value(name) else {
+        return fallback
+            .as_ref()
+            .map(|f| lang.tr(key, std::slice::from_ref(f)));
+    };
+    let value = value / divide.max(f32::EPSILON);
+    if let Some(single) = single
+        .as_deref()
+        .filter(|_| (value - 1.0).abs() < f32::EPSILON)
+    {
+        return Some(lang.tr(single, &[]));
+    }
+    (!hide_zero || value > 0.0).then(|| lang.tr(key, &[format.show(value)]))
 }
 
 /// The recipe's graph as columns, its range below, a tooltip per height.

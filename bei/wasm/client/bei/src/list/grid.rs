@@ -75,11 +75,22 @@ impl ItemGrid {
     /// by the border margin, the page row on top, at most `max_columns` wide
     /// and `MAX_ROWS` high, kept to `side`; then shrunk to `count` stacks.
     pub fn place(&mut self, available: Area, max_columns: usize, side: Side, count_: usize) {
+        self.place_rows(available, (max_columns, MAX_ROWS), side, count_);
+    }
+
+    /// [`Self::place`] with at most `max_rows` rows.
+    pub fn place_rows(
+        &mut self,
+        available: Area,
+        (max_columns, max_rows): (usize, usize),
+        side: Side,
+        count_: usize,
+    ) {
         let inner = available
             .inset(BORDER_MARGIN)
             .crop_top(NAV_HEIGHT + INNER_PADDING);
         let columns = count(inner.w / SLOT).min(max_columns);
-        let rows = count(inner.h / SLOT).min(MAX_ROWS);
+        let rows = count(inner.h / SLOT).min(max_rows);
         if columns < MIN_COLUMNS || rows < 1 {
             *self = Self {
                 page: self.page,
@@ -121,6 +132,11 @@ impl ItemGrid {
     #[must_use]
     pub fn background(&self) -> Area {
         self.slots.union(self.nav)
+    }
+
+    #[must_use]
+    pub const fn columns(&self) -> usize {
+        self.columns
     }
 
     #[must_use]

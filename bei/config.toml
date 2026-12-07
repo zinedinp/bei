@@ -30,6 +30,15 @@ side = "client"
 enabled_if = "enabled"
 
 [[category.option]]
+id = "lookup_history"
+name = "config.bei.lookup_history"
+type = "bool"
+default = false
+description = "config.bei.lookup_history.description"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
 id = "cheat"
 name = "config.bei.cheat"
 type = "choice"
@@ -53,6 +62,24 @@ id = "hide_when_not_searching"
 name = "config.bei.hide_when_not_searching"
 type = "bool"
 default = false
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "recipe_sort_bookmarks"
+name = "config.bei.recipe_sort_bookmarks"
+type = "bool"
+default = true
+description = "config.bei.recipe_sort_bookmarks.description"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "recipe_sort_craftable"
+name = "config.bei.recipe_sort_craftable"
+type = "bool"
+default = true
+description = "config.bei.recipe_sort_craftable.description"
 side = "client"
 enabled_if = "enabled"
 

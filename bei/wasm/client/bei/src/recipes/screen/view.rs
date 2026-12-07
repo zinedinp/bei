@@ -7,12 +7,15 @@ use crate::categories::Categories;
 use crate::recipes::index::RecipeIndex;
 use crate::stacks::stack;
 
-/// R, U, or every recipe (a click on the title, `RecipeGuiLogic.showAllRecipes`).
+/// R, U, every recipe (a click on the title, `RecipeGuiLogic.showAllRecipes`)
+/// or one recipe (a recipe bookmark, `RecipeGuiLogic.showRecipes`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Making,
     Using,
     All,
+    /// The recipe at this index.
+    Recipe(usize),
 }
 
 /// One category's recipes.
@@ -79,6 +82,7 @@ impl View {
             Mode::Making => index.making(stack),
             Mode::Using => index.using(stack),
             Mode::All => (0..index.len()).collect(),
+            Mode::Recipe(recipe) => vec![recipe],
         };
         for recipe in found {
             if let Some(category) = index

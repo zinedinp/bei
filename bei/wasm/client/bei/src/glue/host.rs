@@ -9,17 +9,17 @@ use pumpkin_mod_client::panel::Layer;
 use pumpkin_mod_client::stack::ItemStack;
 use pumpkin_mod_client::text_field::FieldSpec;
 use pumpkin_mod_client::{
-    Module, actions, catalog, config, data, icons, inventory, loot_tables, menu, ore_generation,
-    panel, registry, text, text_field, trades,
+    Module, actions, catalog, config, data, icons, inventory, item_uses, key_mappings, loot_tables,
+    menu, ore_generation, panel, registry, text, text_field, trades,
 };
 
 use super::state::Bei;
 use super::{Action, Host};
-use crate::categories::Categories;
+use crate::categories::{Categories, Category};
 use crate::cheat::Give;
 use crate::layouts::Layouts;
 use crate::recipes::index::RecipeIndex;
-use crate::recipes::{Recipe, resources};
+use crate::recipes::{Recipe, brewing, resources, uses};
 use crate::settings::Settings;
 use crate::text::Lang;
 
@@ -50,6 +50,10 @@ impl Host for Calls {
     fn has_command(&self, name: &str) -> bool {
         inventory::has_command(name)
     }
+
+    fn bound_key(&self, name: &str) -> Option<String> {
+        key_mappings::bound_key(name)
+    }
 }
 
 #[derive(Default)]
@@ -58,6 +62,8 @@ struct Client {
     catalog_revision: u64,
     /// Ores, drops and trades: they don't change with the recipe book.
     resources: Option<Vec<Recipe>>,
+    /// Fuels, compostables, anvil and grindstone uses, from the item data.
+    uses: Option<Vec<Recipe>>,
     /// The stacks whose icons were warmed last.
     warmed: Vec<ItemStack>,
 }
@@ -107,6 +113,7 @@ impl Client {
             .into_iter()
             .map(Recipe::of_registry)
             .collect();
+        brewing::add_steps(&mut recipes);
         if bei.settings.resources {
             let entries = &bei.entries;
             let resources = self.resources.get_or_insert_with(|| {
@@ -118,7 +125,20 @@ impl Client {
             });
             recipes.extend(resources.iter().cloned());
         }
-        bei.index = RecipeIndex::new(recipes);
+        let vanilla = self.uses.get_or_insert_with(|| {
+            let mut list = uses::fuels(&item_uses::fuels());
+            list.extend(uses::compostables(&item_uses::compostables()));
+            list.extend(uses::anvil(&item_uses::anvil()));
+            list.extend(uses::grindstone(&item_uses::grindstone()));
+            list
+        });
+        recipes.extend(vanilla.iter().cloned());
+        let listed = bei
+            .categories
+            .list()
+            .iter()
+            .flat_map(Category::listed_types);
+        bei.index = RecipeIndex::new(recipes).with_lists(listed);
     }
 
     /// Runs what the state asked for.
@@ -141,9 +161,16 @@ impl Client {
                 Action::Give(Give::CreativeSlot { slot, stack }) => {
                     actions::creative_slot(slot, &stack)
                 }
+                Action::Give(Give::Carry(stack)) => actions::carry(&stack),
                 Action::Give(Give::Command(command)) => actions::command(&command),
+                Action::SetConfig(id, value) => config::set(id, &value),
+                Action::OpenConfig => actions::open_config(),
                 Action::FocusSearch => {
                     bei.field.iter().for_each(|&f| text_field::focus(f, true));
+                    Ok(())
+                }
+                Action::BlurSearch => {
+                    bei.field.iter().for_each(|&f| text_field::focus(f, false));
                     Ok(())
                 }
                 Action::SetSearch(value) => {

@@ -119,7 +119,11 @@ fn ghost(output: &str) -> Buttons {
             slots: Vec::new(),
         },
         missing: Vec::new(),
-        output: Some(stack(output, 1)),
+        mark: crate::bookmarks::RecipeMark::of(&Recipe::new(
+            "minecraft:crafting",
+            Vec::new(),
+            vec![Slot::of(vec![stack(output, 1)])],
+        )),
         bookmarked: false,
     }
 }
