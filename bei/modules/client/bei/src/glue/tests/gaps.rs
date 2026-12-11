@@ -290,8 +290,8 @@ fn fluids_list_search_and_look_up() {
         fluid("minecraft:water", 0x3F_76E4),
         fluid("minecraft:lava", 0xD4_5A12),
     ]);
-    let mut water = Slot::of(vec![stack("water_bucket", 1)]);
-    water.fluid = Some("minecraft:water".into());
+    // A slot of the fluid alone (a bucket slot draws the bucket instead).
+    let water = Slot::of_fluid("minecraft:water");
     let mut mud = Recipe::new(
         "minecraft:crafting",
         vec![water, Slot::of(vec![stack("oak_planks", 1)])],

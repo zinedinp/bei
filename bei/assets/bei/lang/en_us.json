@@ -63,6 +63,7 @@
   "bei.tooltip.recipe.by": "Recipe By: %s",
   "bei.tooltip.recipe.id": "Recipe ID: %s",
   "bei.tooltip.recipe.tag": "Accepts any: %s",
+  "bei.tooltip.recipe.fluid": "Holds: %s",
   "bei.tooltip.show.recipes": "Show Recipes",
   "bei.tooltip.recipe.any_fuel": "Any Fuel",
   "bei.tooltip.lookup_history.enable": "Show BEI Lookup History",

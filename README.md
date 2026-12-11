@@ -83,7 +83,7 @@ Prefixes search one field:
 
 Each prefix can be set to always searched, only with its prefix, or off. Alt+Up and Alt+Down step through earlier searches. Tags are searched by their whole id or a part of it, the material tags mods generate too: `#minecraft:planks`, `#ingots/iron`.
 
-Fluids (water, lava and those of mods) are listed after the items. A click shows the recipes that make or use a fluid, in cheat mode it gives its bucket. Recipes draw a fluid where they take one; a click on it looks it up. Fluids can't be bookmarked or hidden, and R, U and A act on them only once selected with the keyboard: the host reports items under the mouse, not fluids.
+Fluids (water, lava and those of mods) are listed after the items. A click shows the recipes that make or use a fluid, in cheat mode it gives its bucket. A recipe slot that takes a fluid's bucket draws the bucket and names the fluid in its tooltip; the fluid finds that recipe too (U on water lists the recipes that take a water bucket). A slot of a fluid alone draws the fluid; a click on it looks it up. Fluids can't be bookmarked or hidden, and R, U and A act on them only once selected with the keyboard: the host reports items under the mouse, not fluids.
 
 In recipes, a slot that takes any item of a tag says so ("Accepts any: #minecraft:planks"). Items name their mod, outputs of another mod's recipe the mod that adds it ("Recipe By"), and with advanced tooltips (F3+H) the recipe's id.
 

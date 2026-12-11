@@ -55,7 +55,10 @@ impl Bei {
                 category_view::place(category, recipe)
                     .into_iter()
                     .map(move |p| {
-                        let fluid = category_view::slot(&view, &p).and_then(|s| s.fluid.clone());
+                        // Only a slot drawn as its fluid: a bucket is pressed as the item.
+                        let fluid = category_view::slot(&view, &p)
+                            .filter(|s| s.stacks.is_empty())
+                            .and_then(|s| s.fluid.clone());
                         ([at.0 + p.x, at.1 + p.y, 16.0, 16.0], Spot::Slot(fluid))
                     })
             })

@@ -63,6 +63,7 @@
   "bei.tooltip.recipe.by": "Rezept von: %s",
   "bei.tooltip.recipe.id": "Rezept-ID: %s",
   "bei.tooltip.recipe.tag": "Akzeptiert alle: %s",
+  "bei.tooltip.recipe.fluid": "Enthält: %s",
   "bei.tooltip.show.recipes": "Rezepte anzeigen",
   "bei.tooltip.recipe.any_fuel": "Beliebiger Brennstoff",
   "bei.tooltip.lookup_history.enable": "BEI-Suchverlauf zeigen",

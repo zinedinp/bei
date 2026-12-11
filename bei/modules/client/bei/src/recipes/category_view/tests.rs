@@ -389,3 +389,28 @@ fn lines_and_fluid_slots() {
         "the fluid's slot takes clicks"
     );
 }
+
+#[test]
+fn a_bucket_slot_draws_the_bucket_and_names_its_fluid() {
+    let crafting = category(CRAFTING);
+    let mut water = Slot::of(vec![stack("water_bucket", 1)]);
+    water.fluid = Some("minecraft:water".into());
+    let recipe = Recipe::new(
+        "minecraft:crafting",
+        vec![water],
+        vec![Slot::of(vec![stack("stone", 1)])],
+    );
+    let mut b = Panel::new();
+    draw_at(&mut b, (&crafting, &no_lists()), &recipe, (0.0, 0.0), &[]);
+    let content = b.build();
+    assert!(!content.ops.iter().any(|op| matches!(op, Op::Fluid(_))));
+    assert!(content.ops.iter().any(|op| matches!(
+        op,
+        Op::Item(i) if i.stack.id == "minecraft:water_bucket"
+            && i.extra.contains(&"§7bei.tooltip.recipe.fluid(block.minecraft.water)".to_owned())
+    )));
+    assert!(matches!(
+        recipe.inputs[0].first(),
+        Some(crate::ingredient::Ingredient::Item(_))
+    ));
+}

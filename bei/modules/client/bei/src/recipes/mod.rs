@@ -50,8 +50,8 @@ pub struct Slot {
     pub notes: Vec<String>,
     /// The tag the slot accepts (`minecraft:planks`), when the recipe names one.
     pub tag: Option<String>,
-    /// The fluid it stands for (`minecraft:water`): drawn as the fluid, its
-    /// bucket among `stacks`.
+    /// The fluid it stands for (`minecraft:water`): drawn as the fluid when
+    /// `stacks` is empty, else its bucket among `stacks` is drawn.
     pub fluid: Option<String>,
 }
 
@@ -79,12 +79,12 @@ impl Slot {
         self.stacks.is_empty() && self.fluid.is_none()
     }
 
-    /// The slot as drawn and looked up: its fluid, else its first stack.
+    /// The slot as drawn and looked up: its first stack, else its fluid.
     #[must_use]
     pub fn first(&self) -> Option<Ingredient> {
-        match &self.fluid {
-            Some(fluid) => Some(Ingredient::Fluid(fluid.clone())),
-            None => self.stacks.first().cloned().map(Ingredient::Item),
+        match (self.stacks.first(), &self.fluid) {
+            (Some(stack), _) => Some(Ingredient::Item(stack.clone())),
+            (None, fluid) => fluid.clone().map(Ingredient::Fluid),
         }
     }
 

@@ -162,13 +162,21 @@ pub fn slot_tips(lang: &dyn Lang, view: &RecipeView, role: Role, slot: &Slot) ->
             lang.tr("bei.tooltip.recipe.tag", &[format!("#{tag}")])
         ));
     }
+    // A bucket drawn for its fluid says which.
+    if let (Some(fluid), false) = (&slot.fluid, slot.stacks.is_empty()) {
+        let (namespace, path) = split_id(fluid);
+        let name = lang.tr(&format!("block.{namespace}.{path}"), &[]);
+        lines.push(format!(
+            "§7{}",
+            lang.tr("bei.tooltip.recipe.fluid", &[name])
+        ));
+    }
     let tips = view.tips;
     let id = view.recipe.id.as_deref().filter(|_| role == Role::Output);
-    let one_mod = slot.fluid.is_none()
-        && slot.stacks.split_first().is_some_and(|(first, rest)| {
-            rest.iter()
-                .all(|s| split_id(&s.id).0 == split_id(&first.id).0)
-        });
+    let one_mod = slot.stacks.split_first().is_some_and(|(first, rest)| {
+        rest.iter()
+            .all(|s| split_id(&s.id).0 == split_id(&first.id).0)
+    });
     let namespace = slot.stacks.first().map(|s| split_id(&s.id).0);
     if let (Some(id), Some(mod_name)) = (id, tips.mod_name) {
         let by = split_id(id).0;
@@ -229,11 +237,13 @@ pub fn draw(
         let part = b.part(region);
         let bounds = [x, y, 16.0, 16.0];
         b.highlight(Some(part), bounds, false);
+        // A fluid is drawn when no item stands for it; its bucket otherwise,
+        // as the slot takes the bucket.
         match (&slot.fluid, slot.stacks.as_slice()) {
-            (Some(fluid), _) => {
+            (Some(fluid), []) => {
                 b.op(Ingredient::Fluid(fluid.clone()).op((x, y), false, extra));
             }
-            (None, [stack]) => {
+            (_, [stack]) => {
                 b.op(Op::Item(ItemOp {
                     stack: stack.clone(),
                     x,
@@ -243,7 +253,7 @@ pub fn draw(
                     extra,
                 }));
             }
-            (None, stacks) => {
+            (_, stacks) => {
                 b.op(Op::Cycle(CycleOp {
                     stacks: stacks.to_vec(),
                     x,
