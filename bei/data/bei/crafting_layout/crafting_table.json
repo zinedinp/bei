@@ -4,5 +4,8 @@
   "result": 0,
   "inventory": { "first_slot": 10 },
   "recipe_types": ["minecraft:crafting"],
-  "book": "crafting"
+  "book": "crafting",
+  "click_areas": [
+    { "x": 88, "y": 32, "width": 28, "height": 23 }
+  ]
 }

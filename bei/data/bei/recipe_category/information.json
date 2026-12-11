@@ -1,0 +1,14 @@
+{
+  "title": "bei.category.information",
+  "icon": "book",
+  "recipe_types": ["bei:information"],
+  "width": 160,
+  "height": 125,
+  "order": 200,
+  "slots": [
+    { "role": "input", "x": 72, "y": 1 }
+  ],
+  "widgets": [
+    { "type": "lines", "x": 0, "y": 22 }
+  ]
+}

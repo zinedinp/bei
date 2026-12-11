@@ -22,7 +22,7 @@ bei/
   data/bei/crafting_layout/*.json      vanilla's crafting menus: which slots are the grid
   data/bei/recipe_category/*.json      how each recipe type is drawn: slots, textures, arrows, text, graphs
   data/bei/recipe_catalyst/*.json      the blocks and items that do each recipe type
-  wasm/client/bei/                     the client module (Rust, built to bei.wasm)
+  modules/client/bei/                  the client module (Rust, built to bei.wasm)
 ```
 
 The client module holds BEI's logic: the list, the search, bookmarks, edit mode, the recipe index, the recipe screen, transfer and cheat mode. It runs in Melon as a WASM component against Melon's client mod API (`pumpkin-mod/wit/client`) and draws through its panels. Melon only offers the data: items with their search texts, recipes, item uses (fuels, compostables, anvil and grindstone uses), ore placements, loot tables and trades.
@@ -40,7 +40,7 @@ pumpkin-mod pack
 This builds the module and writes `dist/bei.zip`. Drop it into the `mods/` folder of Melon. The module's tests run on the host:
 
 ```sh
-cd bei/wasm/client/bei
+cd bei/modules/client/bei
 cargo test
 ```
 
@@ -52,11 +52,16 @@ cargo test
 | Ctrl+F | Search |
 | R / U | Recipes / uses of the item under the mouse (or a click / right click on a list item) |
 | A | Bookmark the item under the mouse; a click on a bookmark shows its recipes, a right click its uses, a drag moves it |
+| Ctrl+click on a recipe bookmark | Moves the recipe into the open menu, as its `+` does; with Shift as many as you can make |
+| Ctrl+C | Copy the id of the item under the mouse (or of the selected list entry) |
+| Bookmark key (unbound) | Show or hide the bookmarks, as the button bottom left |
 | Enter (in the search) | Select the first item of the list; the arrow keys and Tab move the selection, R, U, A and Enter act on it, Ctrl+F goes back to the search |
 | Backspace | Back to the previous recipe page |
 | Page Up / Page Down | Previous / next page; with Shift, the category |
 | Mouse wheel (on the recipe screen) | Previous / next page; with Shift, the category |
 | Inventory key (E) | Close the recipe screen; follows its binding in the controls |
+| Click on a menu's arrow | The recipes it makes: the crafting arrow, the furnace's flame and arrow, the brewing stand's bubbles... (`Show Recipes`) |
+| Click on a catalyst | Every recipe of its category |
 
 All keys can be rebound in the options. The search works like JEI's:
 
@@ -74,8 +79,13 @@ Prefixes search one field:
 | `$` | Tooltip |
 | `%` | Creative tab |
 | `&` | Id |
+| `^` | Colour: the dye colour nearest to the icon's main colours (`^red`, `^lightblue`) |
 
-Each prefix can be set to always searched, only with its prefix, or off. Alt+Up and Alt+Down step through earlier searches.
+Each prefix can be set to always searched, only with its prefix, or off. Alt+Up and Alt+Down step through earlier searches. Tags are searched by their whole id or a part of it, the material tags mods generate too: `#minecraft:planks`, `#ingots/iron`.
+
+Fluids (water, lava and those of mods) are listed after the items. A click shows the recipes that make or use a fluid, in cheat mode it gives its bucket. Recipes draw a fluid where they take one; a click on it looks it up. Fluids can't be bookmarked or hidden, and R, U and A act on them only once selected with the keyboard: the host reports items under the mouse, not fluids.
+
+In recipes, a slot that takes any item of a tag says so ("Accepts any: #minecraft:planks"). Items name their mod, outputs of another mod's recipe the mod that adds it ("Recipe By"), and with advanced tooltips (F3+H) the recipe's id.
 
 The button right of the search field holds the overlay toggles like JEI's: a click opens the config screen, Ctrl+click turns cheat mode on or off, Ctrl+right click hides the list until you search. The button bottom left shows or hides the bookmarks. Edit mode is an option (or a key, unbound by default): in it Ctrl+click hides or shows an item, Ctrl+right click every variant of it.
 
@@ -95,12 +105,15 @@ Hidden items are kept in `config/bei/hidden.json`, bookmarks in `config/bei/book
 | Columns | How many columns the list has at most. |
 | Bookmarks | Shows the bookmark list on the left. |
 | Lookup history | Shows the lookup history under the bookmarks from the start. |
-| Cheat mode | Give: a click on the list gives the item. In the creative inventory it goes onto the mouse as in JEI, elsewhere in creative into the inventory, otherwise through `/give` where the server allows it. A click or right click gives one, Shift+click or a middle click a full stack. |
+| Cheat mode | Give: a click on the list gives the item. In the creative inventory it goes onto the mouse as in JEI, elsewhere in creative into the inventory, otherwise through `/give` where the server allows it. A click or right click gives one, Shift+click or a middle click a full stack. With a stack on the mouse in the creative inventory, a click on the list deletes it. |
 | Edit mode | Ctrl+click hides items from the list. |
 | Hide until searching | The list stays hidden while the search is empty. |
 | Bookmarked recipes first, Craftable recipes first | How the recipe screen sorts; its sort buttons switch and save them. |
 | Ores, drops and trades | The JER categories on or off. |
 | Search | The mode of each prefix. |
+| Category order | These categories come first, in this order, by id (`bei:smelting`) or name (`smelting`). |
+| Hidden categories | These categories don't show. |
+| Hidden recipes | These recipes don't show, by id (`minecraft:stick`); `namespace:*` hides all of a mod's. |
 | Keys | Every key above. |
 
 ## On vanilla servers
@@ -117,12 +130,13 @@ The ore, drop and trade pages show vanilla data. A server's own datapacks can't 
 
 ## Adding your own
 
-BEI reads three kinds of data files from every loaded mod, so any mod can describe its own menus and recipe types, or extend anyone else's. No code is needed: BEI draws what the files describe.
+BEI reads four kinds of data files from every loaded mod, so any mod can describe its own menus and recipe types, or extend anyone else's. No code is needed: BEI draws what the files describe.
 
 ```text
 data/<ns>/crafting_layout/*.json    a menu announces itself as a crafting menu
 data/<ns>/recipe_category/*.json    how the recipe screen draws recipes of some types
 data/<ns>/recipe_catalyst/*.json    the blocks and items that make a category's recipes
+data/<ns>/info/*.json               text about items and fluids: the "Information" category
 ```
 
 Values of the mod's own config can be used in these files with `{"$config": "option"}`; they are resolved when BEI reads them.
@@ -155,6 +169,8 @@ A layout tells BEI which slots of a menu are the input grid, the result and the 
 | `inventory` | The first slot of the player's inventory in this menu, and how many there are (default 36). |
 | `recipe_types` | The recipe types this menu makes. Only these can be moved in. |
 | `book` | Optional. The vanilla recipe book shown beside it: `crafting`, `furnace`, `blast_furnace`, `smoker`. |
+| `click_areas` | Optional. "Show recipes" areas: `x`, `y`, `width`, `height` from the menu's top left corner, and `recipe_types` (default the layout's). A click there shows every recipe of those types, as JEI's recipe click areas. |
+| `menu_width` | Optional. The menu's own width (default 176), so click areas stay put when the recipe book opens on its left. |
 
 For an open menu, a layout with a matching title wins. Next comes another mod's layout without a title, then BEI's own.
 
@@ -226,6 +242,7 @@ A slot with several items cycles through them once a second; Shift stops it. Dro
 | `graph` | `x`, `y`, `width`, `height`, `color` (default `#3FA0FF`) | The recipe's graph as columns, its range below; the tooltip names the y and value under the mouse. |
 | `entity` | `x`, `y`, `width`, `height` | The recipe's entity turning toward the mouse with its name beside it; only the name when the box is lower than 16 pixels. |
 | `shapeless` | `x`, `y` (default the top right corner), `sprite` (default `bei:icons/shapeless_icon_v2`) | JEI's 8x8 marker, shown only for a crafting recipe without a shape, with a tooltip. |
+| `lines` | `x`, `y`, `width` (default the rest of the category), `spacing` (default 2), `color` (default `#000000`) | The recipe's text lines, one under the other: an information page. Pages are wrapped to `width` and split to fit the category's height. |
 
 Values that recipes carry:
 
@@ -256,6 +273,7 @@ Values that recipes carry:
 | `melon:mob_drops` | Loot tables of entities; the input is the spawn egg, the entity is the mob. |
 | `melon:chest_loot` | Loot tables of structure chests; the input is the container. |
 | `melon:trading` | Villager and wandering trader trades; the entity is the trader. |
+| `bei:information` | Information pages: the item or fluid is both input and output, so the page shows among its recipes and its uses. |
 
 The `melon:*` types are on while the "Ores, drops and trades" option is. They show what the client knows: a server's own datapacks can't be seen.
 
@@ -267,4 +285,20 @@ The `melon:*` types are on while the "Ores, drops and trades" option is. They sh
 { "category": "hello:smelting", "items": ["furnace", "hello:kiln"] }
 ```
 
-The items show in a column left of the recipe window, as JEI's crafting stations. Their uses list the category's recipes. Catalysts of all mods add up.
+The items show in a column left of the recipe window, as JEI's crafting stations. Their uses list the category's recipes; a click on one in the recipe window shows that category alone. Catalysts of all mods add up.
+
+### Information
+
+`data/hello/info/kiln.json`:
+
+```json
+{ "items": ["hello:kiln", "#hello:kilns"], "fluids": ["hello:slag"], "text": ["hello.info.kiln", "hello.info.kiln.fuel"] }
+```
+
+| Field | Effect |
+| --- | --- |
+| `items` | Item ids, or `#tag` for every item of a tag. They share one slot and cycle. |
+| `fluids` | Fluid ids; each gets pages of its own. |
+| `text` | Translation keys or plain text, one paragraph each. |
+
+The text is wrapped to the `lines` widget of the category showing `bei:information` (BEI's is 160 pixels wide and holds nine lines) and split into as many pages as it needs, as JEI's ingredient info.

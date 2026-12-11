@@ -3,5 +3,8 @@
   "inputs": [0, 1],
   "result": 2,
   "inventory": { "first_slot": 3 },
-  "recipe_types": ["minecraft:anvil"]
+  "recipe_types": ["minecraft:anvil"],
+  "click_areas": [
+    { "x": 102, "y": 48, "width": 22, "height": 15 }
+  ]
 }

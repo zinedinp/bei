@@ -2,5 +2,8 @@
   "menu": "minecraft:brewing_stand",
   "inputs": [3, 0, 1, 2],
   "inventory": { "first_slot": 5 },
-  "recipe_types": ["minecraft:brewing"]
+  "recipe_types": ["minecraft:brewing"],
+  "click_areas": [
+    { "x": 97, "y": 16, "width": 14, "height": 30 }
+  ]
 }

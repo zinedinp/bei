@@ -3,5 +3,8 @@
   "inputs": [0, 1, 2],
   "result": 3,
   "inventory": { "first_slot": 4 },
-  "recipe_types": ["minecraft:smithing"]
+  "recipe_types": ["minecraft:smithing"],
+  "click_areas": [
+    { "x": 68, "y": 49, "width": 20, "height": 18 }
+  ]
 }

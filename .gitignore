@@ -1,4 +1,4 @@
 /target
 /dist
-/bei/wasm/client/*.wasm
-/bei/wasm/client/*/target
+/bei/modules/client/*.wasm
+/bei/modules/client/*/target

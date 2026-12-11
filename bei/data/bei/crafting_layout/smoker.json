@@ -4,5 +4,8 @@
   "result": 2,
   "inventory": { "first_slot": 3 },
   "recipe_types": ["minecraft:smoking"],
-  "book": "smoker"
+  "book": "smoker",
+  "click_areas": [
+    { "x": 78, "y": 32, "width": 28, "height": 23, "recipe_types": ["minecraft:smoking", "minecraft:smoking_fuel"] }
+  ]
 }

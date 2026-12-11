@@ -141,6 +141,49 @@ values = ["enabled", "require_prefix", "disabled"]
 side = "client"
 enabled_if = "enabled"
 
+[[category.option]]
+id = "search_color"
+name = "config.bei.search_color"
+type = "choice"
+default = "require_prefix"
+values = ["enabled", "require_prefix", "disabled"]
+side = "client"
+enabled_if = "enabled"
+
+[[category]]
+id = "recipes"
+name = "config.bei.recipes"
+
+[[category.option]]
+id = "category_order"
+name = "config.bei.category_order"
+type = "list"
+entry = "text"
+default = []
+description = "config.bei.category_order.description"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "disabled_categories"
+name = "config.bei.disabled_categories"
+type = "list"
+entry = "text"
+default = []
+description = "config.bei.disabled_categories.description"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "hidden_recipes"
+name = "config.bei.hidden_recipes"
+type = "list"
+entry = "text"
+default = []
+description = "config.bei.hidden_recipes.description"
+side = "client"
+enabled_if = "enabled"
+
 [[category]]
 id = "keys"
 name = "config.bei.keys"
@@ -238,5 +281,22 @@ id = "key_toggle_cheat_mode"
 name = "config.bei.key_toggle_cheat_mode"
 type = "key"
 default = "key.keyboard.unknown"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_toggle_bookmarks"
+name = "config.bei.key_toggle_bookmarks"
+type = "key"
+default = "key.keyboard.unknown"
+side = "client"
+enabled_if = "enabled"
+
+[[category.option]]
+id = "key_copy_id"
+name = "config.bei.key_copy_id"
+type = "key"
+default = "key.keyboard.c"
+description = "config.bei.key_copy_id.description"
 side = "client"
 enabled_if = "enabled"

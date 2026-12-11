@@ -1,12 +1,12 @@
 [mod]
 id = "bei"
-version = "0.1.1"
+version = "0.2.0"
 name = "Barely Enough Items"
 description = "An item list beside every menu, with search, bookmarks and the recipes and uses of every item, including where ores, drops and trades come from."
 authors = ["Zinedin Polic"]
 icon = "icon.png"
 side = "client"
-api = 1
+api = 2
 source = "https://github.com/zinedinp/bei"
 # Active on any server (the module only reads the client's data and acts as vanilla would);
 # /give for cheat mode; place-recipe and creative slots; bookmarks and hidden items in config/bei/.
@@ -17,7 +17,7 @@ assets = true
 datapack = true
 config = true
 
-[provides.wasm]
+[provides.modules]
 client = ["bei"]
 
 [origin]
