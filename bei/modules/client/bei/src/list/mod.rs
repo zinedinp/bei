@@ -19,7 +19,7 @@ pub use area::Area;
 pub use grid::{Arrow, Hit, ItemGrid, Side};
 
 use crate::ingredient::Ingredient;
-use crate::ui::Panel;
+use crate::ui::{Nav, Panel};
 use crate::units::px;
 use button::{ARROW_NEXT, ARROW_PREVIOUS, Look};
 use grid::SLOT;
@@ -77,7 +77,7 @@ pub struct Page {
 /// highlight behind and over its stack (`IngredientGrid.drawContents`).
 pub fn draw(
     b: &mut Panel,
-    id: u32,
+    (id, nav): (u32, Nav),
     grid: &ItemGrid,
     page: Page,
     stack: impl Fn(usize) -> Option<Shown>,
@@ -85,7 +85,8 @@ pub fn draw(
     if !grid.has_room() {
         return;
     }
-    b.region(id, grid.background().rect(), true);
+    // The wheel over the gaps; the keys go to the slots.
+    b.region(id, grid.background().rect(), true).nav_skip();
     for (i, index) in grid.shown(page.count).enumerate() {
         let Some(shown) = stack(index) else {
             continue;
@@ -112,8 +113,9 @@ pub fn draw(
             b.highlight(when, cell, true);
         }
         b.region(part, Area::new(sx, sy, SLOT, SLOT).rect(), true);
+        b.nav(nav);
     }
-    navigation(b, id, grid, page.count, page.held);
+    navigation(b, (id, nav), grid, page.count, page.held);
 }
 
 /// `IngredientListRenderer.renderEditMode`: under the stack at `(x, y)`.
@@ -135,7 +137,13 @@ fn mark_hidden(b: &mut Panel, (x, y): (f32, f32), hidden: Hidden) {
 
 /// `PageNavigation.draw`: the buttons, inactive on a single page, and
 /// "page/pages" between them on a dark wash, when the text fits.
-fn navigation(b: &mut Panel, id: u32, grid: &ItemGrid, count: usize, held: Option<Arrow>) {
+fn navigation(
+    b: &mut Panel,
+    (id, nav): (u32, Nav),
+    grid: &ItemGrid,
+    count: usize,
+    held: Option<Arrow>,
+) {
     let [back, next] = grid.buttons();
     let pages = grid.pages(count);
     b.fill(
@@ -163,6 +171,7 @@ fn navigation(b: &mut Panel, id: u32, grid: &ItemGrid, count: usize, held: Optio
         let look = Look::of(pages > 1, held == Some(arrow));
         let part = b.part(id);
         button::draw(b, part, area, look, icon);
+        b.nav(nav);
     }
 }
 

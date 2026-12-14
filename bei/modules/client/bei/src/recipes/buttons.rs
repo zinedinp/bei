@@ -15,7 +15,7 @@ use crate::layouts::CraftingLayout;
 use crate::list::Area;
 use crate::list::button::{self, BOOKMARK, Icon, Look, TRANSFER};
 use crate::text::Lang;
-use crate::ui::Panel;
+use crate::ui::{Panel, nav};
 
 /// `GuiColor.BOOKMARKED_RECIPE_OVERLAY`.
 const BOOKMARKED: u32 = 0x1100_FF00;
@@ -171,12 +171,14 @@ impl Buttons {
             let active = self.can_transfer();
             let pressed = active && held == Some(Kind::Transfer);
             icon_button(out, plus, at, TRANSFER, active, pressed);
+            out.nav(nav::RECIPES);
             out.tooltip(rect(at[0], at[1], at[2], at[3]), self.transfer_lines(lang));
         }
         if let Some(at) = self.rect(Kind::Bookmark, recipe, origin) {
             let pressed = self.bookmarked || held == Some(Kind::Bookmark);
             let id = out.part(group);
             icon_button(out, id, at, BOOKMARK, true, pressed);
+            out.nav(nav::RECIPES);
             let r = rect(at[0], at[1], at[2], at[3]);
             if self.bookmarked {
                 out.fill(r, BOOKMARKED);

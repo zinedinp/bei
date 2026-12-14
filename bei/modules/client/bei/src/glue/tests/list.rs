@@ -350,3 +350,37 @@ fn hover_regions_mod_names_and_stock() {
         .any(|op| matches!(op, Op::Sprite(s) if s.sprite == "bei:button_highlight_v2"));
     assert!(lit, "active buttons light up under the mouse");
 }
+
+#[test]
+fn the_keys_find_the_slots_and_pass_the_gaps() {
+    let host = host();
+    let mut bei = bei("nav");
+    bei.handle(Event::Menu(menu("minecraft:crafting")), &host);
+    let Some(content) = bei.beside(&host) else {
+        unreachable!("the list shows")
+    };
+    let area = content.regions.iter().find(|r| r.id == LIST);
+    assert!(
+        area.is_some_and(|r| r.nav_skip && r.nav.is_none()),
+        "the wheel's area is no stop for the keys"
+    );
+    let slots: Vec<_> = content
+        .regions
+        .iter()
+        .filter(|r| group(r.id) == LIST && r.id != LIST)
+        .collect();
+    assert!(!slots.is_empty());
+    assert!(
+        slots
+            .iter()
+            .all(|r| !r.nav_skip && nav(r) == Some(crate::ui::nav::LIST)),
+        "slots and page arrows are one group"
+    );
+    let config = content.regions.iter().find(|r| r.id == CONFIG);
+    assert!(config.is_some_and(|r| nav(r) == Some(crate::ui::nav::BUTTONS)));
+}
+
+/// A region's navigation group and order.
+fn nav(region: &pumpkin_mod_client::panel::Region) -> Option<(&str, i32)> {
+    region.nav.as_ref().map(|n| (n.name.as_str(), n.order))
+}

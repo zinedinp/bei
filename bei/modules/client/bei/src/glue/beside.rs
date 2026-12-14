@@ -19,7 +19,7 @@ use crate::list::{self, Arrow, Hidden, Page, Shown, search_bar, tips};
 use crate::settings::Keys;
 use crate::stacks::split_id;
 use crate::text::Lang;
-use crate::ui::Panel;
+use crate::ui::{Panel, nav};
 
 impl Bei {
     /// The extra tooltip lines of a listed stack: its mod's name in blue
@@ -93,7 +93,7 @@ impl Bei {
                 held: self.held(Grid::List),
                 focused: self.focused(),
             };
-            list::draw(&mut b, LIST, &self.list, page, |i| {
+            list::draw(&mut b, (LIST, nav::LIST), &self.list, page, |i| {
                 let Some(stack) = self.listed(i).cloned() else {
                     let fluid = self.listed_fluid(i)?;
                     return Some(Shown {
@@ -130,9 +130,13 @@ impl Bei {
                 held: self.held(Grid::Marks),
                 focused: None,
             };
-            list::draw(&mut b, MARKS, &self.marks_grid, page, |i| {
-                Some(self.mark_shown(lang, marks.get(i)?, &edit))
-            });
+            list::draw(
+                &mut b,
+                (MARKS, nav::BOOKMARKS),
+                &self.marks_grid,
+                page,
+                |i| Some(self.mark_shown(lang, marks.get(i)?, &edit)),
+            );
         }
         if self.lookups_displayed() {
             let lookups = &self.lookups.marks;
@@ -142,7 +146,7 @@ impl Bei {
                 focused: None,
             };
             let grid = &self.lookups_grid;
-            list::draw(&mut b, HISTORY, grid, page, |i| {
+            list::draw(&mut b, (HISTORY, nav::HISTORY), grid, page, |i| {
                 Some(self.mark_shown(lang, lookups.get(i)?, &edit))
             });
             list::history_line(&mut b, grid.background());
@@ -162,6 +166,7 @@ impl Bei {
             let part = b.part(CLICK_AREA);
             b.tooltip(area.rect(), vec![lang.tr("bei.tooltip.show.recipes", &[])]);
             b.region(part, area.rect(), false);
+            b.nav(nav::SHOW_RECIPES);
         }
     }
 
@@ -222,6 +227,7 @@ impl Bei {
             button::CONFIG
         };
         button::draw(b, CONFIG, area, look, icon);
+        b.nav(nav::BUTTONS);
         let state = tips::ConfigState {
             hidden_by: self
                 .on(Toggles::OVERLAY_HIDDEN)
@@ -252,6 +258,7 @@ impl Bei {
             look,
             if on { BOOKMARKS_ON } else { BOOKMARKS_OFF },
         );
+        b.nav(nav::BUTTONS);
         let key = Keys::bound(&self.settings.keys.bookmark);
         let lines = tips::bookmarks(lang, on, self.marks_grid.has_room(), key);
         b.tooltip(area.rect(), lines);
@@ -272,6 +279,7 @@ impl Bei {
             look,
             if on { HISTORY_ON } else { HISTORY_OFF },
         );
+        b.nav(nav::BUTTONS);
         b.tooltip(area.rect(), tips::history(lang, on));
     }
 }

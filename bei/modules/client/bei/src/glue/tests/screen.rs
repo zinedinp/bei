@@ -231,3 +231,38 @@ fn shift_wheel_turns_categories_and_the_bound_key_closes() {
     bei.handle(key("key.keyboard.i", Modifiers::empty(), None), &host);
     assert!(bei.screen.is_none(), "the bound key closes it");
 }
+
+#[test]
+fn the_screen_groups_its_parts_for_the_keys() {
+    let host = host();
+    host.main.borrow_mut()[0] = stack("oak_planks", 64);
+    let mut bei = bei("screen_nav");
+    bei.handle(Event::Menu(menu("minecraft:crafting")), &host);
+    open(&mut bei, &host, "oak_planks", Mode::Using);
+    let Some(over) = bei.over(&host, &host.main_inventory()) else {
+        unreachable!()
+    };
+    let screen = over.regions.iter().find(|r| r.id == SCREEN);
+    assert!(
+        screen.is_some_and(|r| r.nav_skip),
+        "the whole window is no stop"
+    );
+    let groups: std::collections::BTreeSet<&str> = over
+        .regions
+        .iter()
+        .filter(|r| !r.nav_skip)
+        .filter_map(|r| r.nav.as_ref().map(|n| n.name.as_str()))
+        .collect();
+    for (name, _) in [
+        crate::ui::nav::TABS,
+        crate::ui::nav::ARROWS,
+        crate::ui::nav::RECIPES,
+        crate::ui::nav::OPTIONS,
+    ] {
+        assert!(groups.contains(name), "{name} in {groups:?}");
+    }
+    assert!(
+        over.regions.iter().all(|r| r.nav_skip || r.nav.is_some()),
+        "every stop has its group"
+    );
+}

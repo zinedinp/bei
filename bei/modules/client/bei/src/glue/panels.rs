@@ -79,7 +79,9 @@ impl Bei {
         if let Some(key) = Keys::bound(&keys.copy_id) {
             b.key(key, true, KeyWhen::OverItem);
         }
-        b.region(SCREEN, rect(0.0, 0.0, width, height), true);
+        // Takes the clicks around the window; nothing for the keys.
+        b.region(SCREEN, rect(0.0, 0.0, width, height), true)
+            .nav_skip();
         let mod_name = |namespace: &str| Some(self.namespace_mod_name(namespace));
         let data = Data {
             index: &self.index,

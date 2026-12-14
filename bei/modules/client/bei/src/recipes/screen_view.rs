@@ -18,7 +18,7 @@ use crate::list::Arrow;
 use crate::list::button::{ARROW_NEXT, ARROW_PREVIOUS, BOOKMARKS_FIRST, CRAFTABLE_FIRST};
 use crate::stacks::{split_id, stack};
 use crate::text::Lang;
-use crate::ui::Panel;
+use crate::ui::{Panel, nav};
 
 /// `GuiColor.PAGE_NAVIGATION_BACKGROUND`.
 const NAVIGATION: u32 = 0x3000_0000;
@@ -209,7 +209,8 @@ fn header(
     if !tooltip.is_empty() {
         b.tooltip(area(at), tooltip);
         let part = b.part(id);
-        b.region(part, area(at), true);
+        // Only its tooltip: the keys pass it by.
+        b.region(part, area(at), true).nav_skip();
     }
     let page = format!("{}/{}", screen.page() + 1, screen.pages());
     let pages = [
@@ -240,6 +241,7 @@ fn header(
         let pressed = active && held == Some(Hit::Arrow { arrow, category });
         let part = b.part(id);
         icon_button(b, part, at, icon, active, pressed);
+        b.nav(nav::ARROWS);
     }
 }
 
@@ -263,6 +265,7 @@ fn options(
         let on = sort.get(i);
         let part = b.part(id);
         icon_button(b, part, at, icon, true, on || held == Some(Hit::Sort(i)));
+        b.nav(nav::OPTIONS);
         let state = if on { "enabled" } else { "disabled" };
         b.tooltip(area(at), vec![lang.tr(&format!("{key}.{state}"), &[])]);
     }
@@ -286,6 +289,7 @@ fn catalysts(b: &mut Panel, id: u32, screen: &RecipesScreen, category: &Category
         b.op(icon(stack(catalyst, 1), (sx, sy), true));
         b.highlight(Some(part), slot, true);
         b.region(part, area(slot), true);
+        b.nav(nav::CATALYSTS);
     }
 }
 
@@ -318,6 +322,7 @@ fn tabs(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, data: &
         b.tooltip(area(tab), tooltip);
         let part = b.part(id);
         b.region(part, area(tab), true);
+        b.nav(nav::TABS);
     }
     if screen.tabs.pages <= 1 {
         return;
@@ -342,5 +347,6 @@ fn tabs(b: &mut Panel, id: u32, lang: &dyn Lang, screen: &RecipesScreen, data: &
             true,
             data.held == Some(Hit::TabArrow(arrow)),
         );
+        b.nav(nav::TABS);
     }
 }

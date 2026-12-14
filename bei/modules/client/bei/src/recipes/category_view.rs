@@ -12,7 +12,7 @@ use crate::ingredient::Ingredient;
 use crate::layouts::{crafting_index, place_in_grid, shapeless_size};
 use crate::stacks::split_id;
 use crate::text::{Lang, amount, percent};
-use crate::ui::Panel;
+use crate::ui::{Panel, nav};
 use crate::units::px;
 
 /// `GuiColor.RECIPE_TRANSFER_MISSING_SLOT_HIGHLIGHT`.
@@ -285,6 +285,7 @@ pub fn draw(
             });
         }
         b.region(part, rect(x, y, 16.0, 16.0), true);
+        b.nav(nav::RECIPES);
     }
 }
 

@@ -56,6 +56,7 @@ cargo test
 | Ctrl+C | Copy the id of the item under the mouse (or of the selected list entry) |
 | Bookmark key (unbound) | Show or hide the bookmarks, as the button bottom left |
 | Enter (in the search) | Select the first item of the list; the arrow keys and Tab move the selection, R, U, A and Enter act on it, Ctrl+F goes back to the search |
+| Tab / arrows (in a menu), controller bumpers / d-pad | Melon's menu navigation (26.4) reaches BEI too: Tab goes from group to group (the menu's, then "show recipes" areas, the buttons, the list, the bookmarks, the history; on the recipe screen the tabs, arrows, recipes, catalysts and sort buttons), the arrows inside one, Enter or A clicks. The pointer follows, so R, U, A and the tooltips work there as under the mouse |
 | Backspace | Back to the previous recipe page |
 | Page Up / Page Down | Previous / next page; with Shift, the category |
 | Mouse wheel (on the recipe screen) | Previous / next page; with Shift, the category |

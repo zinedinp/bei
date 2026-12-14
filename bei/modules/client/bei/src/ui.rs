@@ -24,6 +24,33 @@ pub const fn group(id: u32) -> u32 {
 /// A rect `[x, y, width, height]`.
 pub type Bounds = [f32; 4];
 
+/// A group for the keys and a controller (26.4's slot navigation): its name
+/// and where Tab finds it among the menu's.
+pub type Nav = (&'static str, i32);
+
+/// BEI's navigation groups. Beside a menu they come after vanilla's (0 to 11),
+/// before the ones Melon makes up (from 100); the recipe screen hides the menu.
+pub mod nav {
+    use super::Nav;
+
+    /// The menu's "show recipes" areas, right after the menu's own groups.
+    pub const SHOW_RECIPES: Nav = ("show_recipes", 12);
+    /// The config, bookmark and history buttons.
+    pub const BUTTONS: Nav = ("buttons", 20);
+    pub const LIST: Nav = ("list", 21);
+    pub const BOOKMARKS: Nav = ("bookmarks", 22);
+    pub const HISTORY: Nav = ("history", 23);
+    /// The recipe screen's category tabs and their page arrows.
+    pub const TABS: Nav = ("tabs", 0);
+    /// Its category and page arrows.
+    pub const ARROWS: Nav = ("arrows", 1);
+    /// The recipes' slots and their `+` and bookmark buttons.
+    pub const RECIPES: Nav = ("recipes", 2);
+    pub const CATALYSTS: Nav = ("catalysts", 3);
+    /// The sort toggles.
+    pub const OPTIONS: Nav = ("options", 4);
+}
+
 /// The builder, a counter for region parts and the GUI scale.
 #[derive(Default)]
 pub struct Panel {
@@ -53,6 +80,12 @@ impl Panel {
     pub const fn part(&mut self, group: u32) -> u32 {
         self.parts += 1;
         group | (self.parts << 8)
+    }
+
+    /// Puts the last region in navigation group `nav`.
+    pub fn nav(&mut self, (name, order): Nav) -> &mut Self {
+        self.builder.nav_group(name, order);
+        self
     }
 
     /// `value` on the nearest window pixel (JEI's `InternalIconButton`).
